@@ -16,6 +16,9 @@ export interface RegionOption {
   bounds: [number, number, number, number];
   /** True when City2TABULA holds 3D city data for the region — the picker marks these (the legacy's own 3D badge). */
   has3d?: boolean;
+  /** The region's outline (EPSG:4326). For a `has3d` region the backend has cut it to the 3D footprint, so the map
+   *  draws exactly "where 3D data is available" — the legacy's own overlay, from the same list as the picker. */
+  boundary?: GeoJSON.Feature;
 }
 
 /** What a host must provide for this module to offer regions. */

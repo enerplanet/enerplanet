@@ -25,6 +25,12 @@ export type { RegionOption, RegionSource } from "./regions";
 /** The model's resolution in minutes — fixed at 60; any other value is replaced on save. */
 const RESOLUTION = 60;
 
+/** The layer the data-availability overlay goes on — the same overlay the draw step shows. */
+const AVAILABILITY_LAYER = "data-availability";
+
+/** The overlay's colour: the indigo the legacy configurator uses for its "3D city data available" regions. */
+const AVAILABILITY_COLOR = "#6366f1";
+
 /** The calendar year scenario dates carry — a non-leap year, so the days line up with the 365-day series. */
 export const SCENARIO_DATE_YEAR = 2023;
 
@@ -61,6 +67,20 @@ export function periodDates(fromKey: string, toKey: string): { fromDate: string;
   const [first, last] =
     PERIOD_PARTS.indexOf(from) <= PERIOD_PARTS.indexOf(to) ? [from, to] : [to, from];
   return { fromDate: `${SCENARIO_DATE_YEAR}-${first.start}`, toDate: `${SCENARIO_DATE_YEAR}-${last.end}` };
+}
+
+/**
+ * The "test" span: two days of the scenario year. A model this short still runs the real engines, but finishes
+ * in seconds instead of the minutes a season takes — which is what lets a session produce results live.
+ */
+export const TEST_PERIOD = {
+  fromDate: `${SCENARIO_DATE_YEAR}-01-01`,
+  toDate: `${SCENARIO_DATE_YEAR}-01-02`,
+} as const;
+
+/** Whether the stored dates are exactly the test span — what marks the test option as chosen. */
+export function isTestPeriod(fromDate: string | undefined, toDate: string | undefined): boolean {
+  return fromDate === TEST_PERIOD.fromDate && toDate === TEST_PERIOD.toDate;
 }
 
 /** The quarters a stored period covers, derived from `fromDate`/`toDate`; `undefined` if they land on no quarter's bounds. */
@@ -288,7 +308,30 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     map.fitTo(boundsGeometry(selected.bounds));
   }, [region, map, selected]);
 
-  // ── map: framing the chosen region is the whole work (above), so there is nothing to render.
+  // Where 3D data is available, drawn while the region is being chosen — the same overlay the draw step shows,
+  // from the same region list. Only the `map` region writes this layer.
+  useEffect(() => {
+    if (region !== "map" || map === undefined) return;
+    map.createLayer(AVAILABILITY_LAYER, { color: AVAILABILITY_COLOR });
+    map.clearLayer(AVAILABILITY_LAYER);
+    const shapes = regions.flatMap((candidate) =>
+      candidate.has3d === true && candidate.boundary != null && candidate.boundary.geometry != null
+        ? [{ type: "Feature" as const, properties: { label: candidate.label }, geometry: candidate.boundary.geometry }]
+        : [],
+    );
+    if (shapes.length === 0) return;
+    map.addFeatures(AVAILABILITY_LAYER, { type: "FeatureCollection", features: shapes });
+  }, [region, map, regions]);
+
+  // The overlay is this module's, so this module takes it off when the step leaves.
+  useEffect(() => {
+    if (region !== "map" || map === undefined) return undefined;
+    return () => {
+      map.removeLayer(AVAILABILITY_LAYER);
+    };
+  }, [region, map]);
+
+  // ── map: framing the chosen region and the availability overlay are the whole work (above); nothing renders.
   if (region === "map") return null;
 
   // ── sidebar: the form. One gesture, one commit.
@@ -296,8 +339,13 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
   // The quarters the stored dates cover — derived from the store, not kept locally.
   const committed = quartersIn(data.fromDate, data.toDate);
 
-  // What the preview says: the stored period's months in the app's language, or nothing when unset.
-  const periodText = periodPreview(data.fromDate, data.toDate, i18n.language);
+  // Whether the stored dates are the test span.
+  const testChosen = isTestPeriod(data.fromDate, data.toDate);
+
+  // What the preview says: the test span names itself, a period shows its months, unset shows nothing.
+  const periodText = isTestPeriod(data.fromDate, data.toDate)
+    ? t("modelBuilder.model-start.period.test")
+    : periodPreview(data.fromDate, data.toDate, i18n.language);
 
   // The buttons a range spans, by table index; an unset period selects none. A single quarter spans one.
   const rangeStart = committed === undefined ? -1 : PERIOD_PARTS.findIndex((part) => part.key === committed.start);
@@ -334,6 +382,12 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     const next = nextRange(committed, key);
     const dates = periodDates(next.start, next.end);
     if (dates !== undefined) hold(nodeId, dates);
+    void run();
+  };
+
+  /** The test span commits like a period: one gesture, one commit. */
+  const chooseTestPeriod = (): void => {
+    hold(nodeId, { ...TEST_PERIOD });
     void run();
   };
 
@@ -396,6 +450,20 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
               </button>
             );
           })}
+
+          {/* The test span: the real engines, seconds of wall clock — the option that lets a session show results live. */}
+          <button
+            type="button"
+            aria-pressed={testChosen}
+            onClick={chooseTestPeriod}
+            className={`h-7 cursor-pointer rounded-md border border-dashed px-2 text-xs font-medium transition-colors ${
+              testChosen
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            {t("modelBuilder.model-start.period.test")}
+          </button>
         </div>
       </div>
 

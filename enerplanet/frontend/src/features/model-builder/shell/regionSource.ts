@@ -18,6 +18,8 @@ interface AvailableRegionEntry {
   region?: { name: string };
   /** The backend's flag for City2TABULA 3D coverage; the picker marks a region that carries it. */
   has_3d?: boolean;
+  /** The region's outline — for a `has_3d` region the backend cut it to the 3D footprint. */
+  boundary?: GeoJSON.Feature;
 }
 
 /** Country first, then name — the grouping-and-sort the legacy's own picker follows. */
@@ -40,6 +42,7 @@ export function toOption(entry: AvailableRegionEntry): RegionOption {
     label: entry.region?.name ?? (state.length > 0 ? state : entry.country_code),
     bounds: [entry.bbox.west, entry.bbox.south, entry.bbox.east, entry.bbox.north],
     ...(entry.has_3d === true ? { has3d: true } : {}),
+    ...(entry.boundary == null ? {} : { boundary: entry.boundary }),
   };
 }
 

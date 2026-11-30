@@ -34,6 +34,20 @@ describe("the region source's entry → option mapping", () => {
     expect(option.bounds).toEqual([7.5, 47.5, 10.5, 49.8]);
   });
 
+  it("carries the region boundary through when the backend gives one", () => {
+    const boundary = {
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Polygon", coordinates: [[[6.9, 50.9], [7, 50.9], [7, 51], [6.9, 50.9]]] },
+    };
+
+    expect(toOption(entry({ boundary })).boundary).toEqual(boundary);
+  });
+
+  it("omits boundary when the backend gives none, rather than writing a null", () => {
+    expect("boundary" in toOption(entry())).toBe(false);
+  });
+
   it("falls back to the state for a region with no name of its own", () => {
     expect(toOption(entry({ region: undefined })).label).toBe("BW");
   });
