@@ -1,0 +1,152 @@
+/**
+ * The resolver — what a flow still owes, and what must be added so it can finish.
+ *
+ * One pure function of the flow, the build catalogue, the end block, the registry and the store. It runs
+ * nothing and writes nothing: it reports which placements must run, which catalogue placements have to be
+ * appended because the flow can no longer make their inputs, which ports nothing can make at all, and whether
+ * the tail still reaches the end block.
+ *
+ * It takes PLACEMENTS rather than workflow documents on purpose: nothing in `core/` may know about documents
+ * (no file here imports from `workflows/`). The caller expands the build and end documents — whose roles are a
+ * document concern — and hands the placements in.
+ */
+
+import type { Flow, FlowNode, ModuleRegistry } from "./flow";
+import { requiredPorts } from "./module";
+import type { ModelData, PortKey } from "./ports";
+import { lastActionOf, writtenPortsOf } from "./replay";
+import type { Store } from "./store";
+
+export interface ResolveInput {
+  /** The flow as it stands, in execution order. */
+  readonly flow: Flow;
+  /** The build catalogue: the build document's placements, expanded. */
+  readonly catalogue: Flow;
+  /** The end block: the end document's placements, expanded. An empty list means no end block is configured. */
+  readonly end: Flow;
+  readonly registry: ModuleRegistry;
+  readonly store: Store;
+}
+
+export interface Resolution {
+  /** Placements already in the flow that still owe work, in flow order — what has to run. */
+  readonly rerun: readonly FlowNode[];
+  /** The catalogue prefix to append, for inputs nothing left in the flow can make. */
+  readonly append: readonly FlowNode[];
+  /** Ports nothing can make: not in the flow, and not produced anywhere in the catalogue. Stops the walk. */
+  readonly unresolved: readonly PortKey[];
+  /** The tail does not reach the end block, so the end block must be appended after it. */
+  readonly appendEnd: boolean;
+  /** Enough would change that the user should confirm before this is applied. */
+  readonly broad: boolean;
+}
+
+export function resolve({ flow, catalogue, end, registry, store }: ResolveInput): Resolution {
+  // What a placement can count on as it runs: the values the store already holds.
+  const available = new Set<PortKey>(portsPresent(store.data));
+
+  const rerun: FlowNode[] = [];
+  const append: FlowNode[] = [];
+  const unresolved: PortKey[] = [];
+
+  for (const node of flow) {
+    const module = registry[node.moduleId];
+    // A placement naming a module the registry does not declare says nothing about the store.
+    if (module === undefined) continue;
+
+    if (!owesWork(store, node.id)) {
+      // Already done: its work is the store's, so what it makes is available to everything after it.
+      addAll(available, module.produces);
+      continue;
+    }
+
+    const missing = requiredPorts(module).filter((port) => !available.has(port));
+
+    if (missing.length > 0) {
+      for (const candidate of cataloguePrefixFor(missing, catalogue, registry)) {
+        if (append.some((appended) => appended.id === candidate.id)) continue;
+        append.push(candidate);
+        // The catalogue is appended ABOVE this placement, so what it makes is available here.
+        addAll(available, registry[candidate.moduleId]?.produces ?? []);
+      }
+
+      for (const port of missing) {
+        if (!available.has(port) && !unresolved.includes(port)) unresolved.push(port);
+      }
+    }
+
+    // A port nothing can make stops the walk: every placement after this one is unreachable too.
+    if (unresolved.length > 0) break;
+
+    rerun.push(node);
+    addAll(available, module.produces);
+  }
+
+  return {
+    rerun,
+    append,
+    unresolved,
+    appendEnd: !endsWith(flow, end),
+    // Appending structure, or re-running more than one placement, is worth asking about. One placement is the
+    // ordinary "changed something, it went stale" case, which the flow carries on from by itself.
+    broad: append.length > 0 || rerun.length > 1,
+  };
+}
+
+/**
+ * The catalogue prefix through the last placement that makes one of `ports` — the nodes to append so those
+ * ports get made, in the only order the catalogue guarantees.
+ *
+ * A prefix is the right answer because the catalogue IS an ordered flow whose order is its dependency order: a
+ * build document is validated as self-satisfying in that order, so any prefix of it is self-satisfying too.
+ * Taking only the placements that *mention* a missing port would append a node whose own inputs nothing makes
+ * — `buildings` is made by `grid-generation`, which needs `coordinates`, which a placement earlier in the
+ * catalogue makes. The prefix is what carries those with it.
+ *
+ * Empty when nothing in the catalogue makes any of the ports.
+ */
+export function cataloguePrefixFor(
+  ports: readonly PortKey[],
+  catalogue: Flow,
+  registry: ModuleRegistry,
+): Flow {
+  let last = -1;
+  catalogue.forEach((node, index) => {
+    const makes = registry[node.moduleId]?.produces ?? [];
+    if (makes.some((port) => ports.includes(port))) last = index;
+  });
+
+  return last < 0 ? [] : catalogue.slice(0, last + 1);
+}
+
+/** Whether the flow's tail already spells the end block, placement for placement. */
+export function endsWith(flow: Flow, end: Flow): boolean {
+  // No end block configured is trivially satisfied — nothing to demand of the tail.
+  if (end.length === 0) return true;
+  if (flow.length < end.length) return false;
+
+  const tail = flow.slice(flow.length - end.length);
+  return tail.every((node, index) => node.moduleId === end[index].moduleId);
+}
+
+/** The ports the store holds a value for. A port set to `undefined` is absent, as it is everywhere else. */
+function portsPresent(data: Readonly<ModelData>): PortKey[] {
+  return Object.entries(data)
+    .filter(([, value]) => value !== undefined)
+    .map(([port]) => port as PortKey);
+}
+
+/**
+ * Whether a placement still owes work: it never ran, or a port it wrote is no longer in the store.
+ *
+ * Read from the log, not from the current run: a placement whose commit is the oldest of several still has
+ * every port it ever wrote to answer for (`writtenPortsOf` is cumulative over its commits).
+ */
+function owesWork(store: Store, nodeId: string): boolean {
+  if (lastActionOf(store.log, nodeId) === undefined) return true;
+  return writtenPortsOf(store.log, nodeId).some((port) => store.data[port as PortKey] === undefined);
+}
+
+function addAll(target: Set<PortKey>, ports: readonly PortKey[]): void {
+  for (const port of ports) target.add(port);
+}
