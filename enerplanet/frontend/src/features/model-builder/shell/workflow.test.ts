@@ -17,7 +17,7 @@ vi.mock("@/lib/axios", () => ({
   default: { get, post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
-const { toWorkflow, loadDefaultWorkflow } = await import("./workflow");
+const { toWorkflow, loadDefaultWorkflow, loadEndBlock } = await import("./workflow");
 
 /** The one module these cases place. */
 const ENTRIES: readonly BuilderModule[] = [example];
@@ -267,6 +267,80 @@ describe("the workflow the shell actually loads", () => {
     get.mockResolvedValueOnce({ data: { data: [fragmentRow] } });
 
     await expect(loadDefaultWorkflow()).rejects.toThrow(/workflow "adjust-flow" is a fragment \(isSubflow\)/);
+  });
+});
+
+describe("the end block the resolver appends", () => {
+  beforeEach(() => {
+    get.mockReset();
+  });
+
+  /** The end block as the seeder writes it: marked both ways, because it is appended rather than run. */
+  const endRow: WorkflowSummary = {
+    workflow_id: "end-flow",
+    version: 1,
+    label: "End flow",
+    definition: {
+      id: "end-flow",
+      version: 1,
+      label: "End flow",
+      isSubflow: true,
+      isEnd: true,
+      nodes: [
+        { id: "run-calliope", moduleId: "run-meme-calliope", label: "Run (Calliope)" },
+        { id: "run-pypsa", moduleId: "run-meme-pypsa", label: "Run (PyPSA)" },
+        { id: "results", moduleId: "result-overview", label: "Results" },
+      ],
+    },
+    is_default: false,
+    is_subflow: true,
+    is_end: true,
+  };
+
+  it("reads the row marked is_end and expands its placements", async () => {
+    get.mockResolvedValueOnce({ data: { data: [defaultRow, endRow] } });
+
+    const block = await loadEndBlock();
+
+    expect(block?.id).toBe("end-flow");
+    expect(block?.flow.map((node) => node.moduleId)).toEqual([
+      "run-meme-calliope",
+      "run-meme-pypsa",
+      "result-overview",
+    ]);
+  });
+
+  it("reads a document the flow loader would rightly refuse to run", async () => {
+    get.mockResolvedValueOnce({ data: { data: [endRow] } });
+    await expect(loadEndBlock()).resolves.toBeDefined();
+
+    // The same row asked for as a flow to run: a fragment is not a flow, and `toWorkflow` says so.
+    get.mockResolvedValueOnce({ data: { data: [endRow] } });
+    await expect(loadDefaultWorkflow("end-flow")).rejects.toThrow(/is a fragment \(isSubflow\)/);
+  });
+
+  it("returns undefined when nothing is marked as the end", async () => {
+    get.mockResolvedValueOnce({ data: { data: [defaultRow, otherRow] } });
+
+    await expect(loadEndBlock()).resolves.toBeUndefined();
+  });
+
+  it("still refuses a document that could not be walked", async () => {
+    const broken: WorkflowSummary = {
+      ...endRow,
+      definition: {
+        id: "end-flow",
+        version: 1,
+        label: "End flow",
+        nodes: [
+          { id: "twice", moduleId: "run-meme-calliope" },
+          { id: "twice", moduleId: "result-overview" },
+        ],
+      },
+    };
+    get.mockResolvedValueOnce({ data: { data: [broken] } });
+
+    await expect(loadEndBlock()).rejects.toThrow(/duplicate node id "twice"/);
   });
 });
 
