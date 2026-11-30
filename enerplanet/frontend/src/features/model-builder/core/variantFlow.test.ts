@@ -1,0 +1,298 @@
+/**
+ * The shipped flow's shape, driven to the variant switch.
+ *
+ * This is the reported bug, reproduced end to end against the real contracts: run the base pass, then commit
+ * exactly what `model-variant` commits (a new `modelId` plus the variant record), and check what the frame is
+ * told. The historic pass must stay done — the variant block re-makes the very ports it needs — and the frontier
+ * must land on the variant block's first interactive step, NOT back on the base solvers, which would auto-run
+ * the model again.
+ *
+ * The modules here carry the REAL contracts (params, required, produces, affect), copied from
+ * `modules/<name>/index.tsx` at the time of writing. They are stubs only in `run` — the store, the invalidation
+ * cascade and the placement order are the real ones, because those are what the bug is about. A contract that
+ * drifts from the module is a test that stops describing the shipped flow, so `produces` is worth re-checking
+ * whenever a module's outputs change.
+ */
+import { describe, expect, it } from "vitest";
+import type { Flow, ModuleRegistry } from "./flow";
+import { position, nodeStates } from "./position";
+import { resolve } from "./resolve";
+import { createStore, type Store } from "./store";
+import { createInvalidator } from "./invalidate";
+import { defineModule, type Module } from "./module";
+import type { PortKey } from "./ports";
+import { fc } from "./fixtures";
+
+/** The shipped order, exactly: `backend/cmd/seed/default_workflow.json`. */
+const PLACEMENTS: readonly [string, string][] = [
+  ["model-start", "model-start"],
+  ["area-draw", "area-draw"],
+  ["grid-generation", "grid-generation"],
+  ["weather", "weather"],
+  ["building-demand", "building-demand"],
+  ["building-configurator", "building-configurator"],
+  ["technologies", "technologies"],
+  ["model-save", "model-save"],
+  ["run-calliope", "run-meme-calliope"],
+  ["run-pypsa", "run-meme-pypsa"],
+  ["result-overview", "result-overview"],
+  ["model-variant", "model-variant"],
+  ["building-configurator-variant", "building-configurator"],
+  ["technologies-variant", "technologies"],
+  ["model-save-variant", "model-save"],
+  ["run-calliope-variant", "run-meme-calliope"],
+  ["run-pypsa-variant", "run-meme-pypsa"],
+  ["compare-variant", "compare-variant"],
+];
+
+/** grid-generation's own list. */
+const GRID_PORTS: PortKey[] = ["buildings", "transformers", "lines", "mvLines", "grids"];
+
+/** model-save's `PERSISTED_CONFIG`, the persisted surface by port — every one lands on `saveResult`. */
+const PERSISTED: Module["affect"] = Object.fromEntries(
+  (
+    [
+      "buildings",
+      "buildingParams",
+      "technologies",
+      "lines",
+      "mvLines",
+      "transformers",
+      "grids",
+      "weatherSelection",
+      "cookingCarrier",
+      "mode",
+      "electricityPrices",
+      "advancedParams",
+      "modelName",
+      "fromDate",
+      "toDate",
+      "coordinates",
+      "workspaceId",
+    ] as PortKey[]
+  ).map((port) => [port, ["saveResult"]]),
+);
+
+function stub(id: string, params: Module["params"], produces: PortKey[], affect: Module["affect"]): Module {
+  return defineModule({ id, params, produces, affect, layout: [], run: () => undefined, validate: () => [] });
+}
+
+const REGISTRY: ModuleRegistry = Object.fromEntries(
+  [
+    stub(
+      "model-start",
+      [],
+      ["modelName", "fromDate", "toDate", "resolution", "region", "cookingCarrier", "mode", "electricityPrices"],
+      {},
+    ),
+    stub("area-draw", [{ port: "region", required: true }, { port: "coordinates" }], ["coordinates"], {}),
+    stub(
+      "grid-generation",
+      [
+        { port: "coordinates", required: true },
+        { port: "region", required: true },
+        ...GRID_PORTS.map((port) => ({ port })),
+      ],
+      GRID_PORTS,
+      { coordinates: GRID_PORTS, region: GRID_PORTS },
+    ),
+    stub(
+      "weather",
+      [{ port: "weatherSelection" }, { port: "fromDate", required: true }, { port: "buildingParams" }],
+      ["weatherSelection"],
+      { weatherSelection: ["buildingParams"], fromDate: ["weatherSelection"] },
+    ),
+    stub(
+      "building-demand",
+      [{ port: "buildings", required: true }, { port: "buildingParams" }, { port: "weatherSelection" }],
+      ["buildingParams"],
+      { buildings: ["buildingParams"], weatherSelection: ["buildingParams"] },
+    ),
+    // The variant pass places this module a second time, and it rewrites `buildings` as part of editing.
+    stub(
+      "building-configurator",
+      [{ port: "buildings", required: true }, { port: "buildingParams" }, { port: "technologies" }],
+      ["buildings", "buildingParams", "technologies"],
+      { buildings: ["buildingParams", "technologies"], buildingParams: ["technologies"] },
+    ),
+    stub(
+      "technologies",
+      [
+        { port: "buildings", required: true },
+        { port: "transformers", required: true },
+        { port: "buildingParams", required: true },
+        { port: "technologies" },
+        { port: "advancedParams" },
+      ],
+      ["technologies", "advancedParams"],
+      { buildings: ["technologies"], buildingParams: ["technologies"] },
+    ),
+    stub(
+      "model-save",
+      [
+        { port: "modelName" },
+        { port: "fromDate" },
+        { port: "toDate" },
+        { port: "resolution" },
+        { port: "workspaceId" },
+        { port: "coordinates", required: true },
+        { port: "buildings" },
+        { port: "buildingParams" },
+        { port: "technologies" },
+        { port: "lines" },
+        { port: "mvLines" },
+        { port: "transformers" },
+        { port: "grids" },
+        { port: "weatherSelection" },
+        { port: "cookingCarrier" },
+        { port: "mode" },
+        { port: "electricityPrices" },
+        { port: "advancedParams" },
+        { port: "draftId" },
+        { port: "userId" },
+        { port: "modelId" },
+        { port: "saveResult" },
+      ],
+      ["modelId", "saveResult"],
+      PERSISTED,
+    ),
+    stub(
+      "run-meme-calliope",
+      [{ port: "modelId", required: true }, { port: "saveResult" }, { port: "memeRun" }],
+      ["memeRun"],
+      { modelId: ["memeRun"], saveResult: ["memeRun"] },
+    ),
+    stub(
+      "run-meme-pypsa",
+      [
+        { port: "modelId", required: true },
+        { port: "saveResult" },
+        { port: "memeRun", required: true },
+        { port: "memePypsaLeg" },
+      ],
+      ["memePypsaLeg"],
+      { modelId: ["memePypsaLeg"], saveResult: ["memePypsaLeg"], memeRun: ["memePypsaLeg"] },
+    ),
+    stub("result-overview", [{ port: "modelId", required: true }, { port: "memeRun", required: true }], [], {}),
+    stub(
+      "model-variant",
+      [{ port: "modelId", required: true }, { port: "modelVariant" }],
+      ["modelVariant", "modelId"],
+      { modelId: ["modelVariant"] },
+    ),
+    stub("compare-variant", [{ port: "modelVariant", required: true }], [], {}),
+  ].map((module) => [module.id, module]),
+);
+
+const FLOW: Flow = PLACEMENTS.map(([id, moduleId]) => ({ id, moduleId }));
+
+/** A base pass that has run: every port the first eleven placements make, already in the store. */
+const BASE: Record<string, unknown> = {
+  modelName: "demo",
+  fromDate: "2026-01-01",
+  toDate: "2026-12-31",
+  resolution: 60,
+  region: { country: "DE", state: "BW" },
+  cookingCarrier: "electricity",
+  mode: "mode-1",
+  electricityPrices: { import_ct_per_kwh: 30 },
+  coordinates: [[[9.7, 50.5]]],
+  buildings: fc(),
+  transformers: {},
+  lines: {},
+  mvLines: {},
+  grids: {},
+  weatherSelection: { archive: "era5" },
+  buildingParams: {},
+  technologies: {},
+  advancedParams: {},
+  modelId: 1,
+  saveResult: { modelId: 1, created: true },
+  memeRun: { framework: "calliope", status: "completed" },
+  memePypsaLeg: { status: "completed" },
+};
+
+function baseSession(): Store {
+  const store = createStore({ ...BASE }, { deriveCascade: createInvalidator(FLOW, REGISTRY) });
+
+  // Seal one commit per placement of the base pass, in order, so every one of them has run. The real cascade
+  // runs with each seal, exactly as it does when the frame runs a step.
+  FLOW.slice(0, 11).forEach((node, index) => {
+    const module = REGISTRY[node.moduleId];
+    const changed = module.produces
+      .filter((port) => port !== "modelId" && port !== "saveResult")
+      .map((port) => ({ op: "replace" as const, path: `/${port}`, prev: store.data[port], next: `ran-${index}` }));
+
+    // model-save and result-overview leave their own outputs alone here; the point is that they ran.
+    store.applyTransaction(
+      changed,
+      undefined,
+      { node: { id: node.id, moduleId: node.moduleId } },
+    );
+  });
+
+  return store;
+}
+
+/** What `model-variant` commits: the variant record, and the switch onto the copy's model id. */
+function commitVariantSwitch(store: Store): void {
+  store.applyTransaction(
+    [
+      { op: "replace", path: "/modelVariant", prev: undefined, next: { variantModelId: 9, rootModelId: 1 } },
+      { op: "replace", path: "/modelId", prev: 1, next: 9 },
+    ],
+    undefined,
+    { node: { id: "model-variant", moduleId: "model-variant" } },
+  );
+}
+
+describe("the shipped flow, driven to the variant switch", () => {
+  it("rests on the variant node once the base pass has run", () => {
+    const store = baseSession();
+
+    expect(position(FLOW, REGISTRY, store)).toMatchObject({ index: 11, nodeId: "model-variant" });
+  });
+
+  it("PLANS the variant switch as done, so creating a variant does not run the model again", () => {
+    const store = baseSession();
+    commitVariantSwitch(store);
+
+    // The variant switch writes `modelId`, which `saveResult →`… reaches `memeRun` and `memePypsaLeg`: both
+    // passes' outputs are gone. The base pass must NOT owe them, because the variant block re-makes both.
+    expect(store.data.memeRun).toBeUndefined();
+    expect(store.data.memePypsaLeg).toBeUndefined();
+
+    const states = nodeStates(FLOW, REGISTRY, store);
+    expect(states["model-save"]).toBe("done");
+    expect(states["run-calliope"]).toBe("done");
+    expect(states["run-pypsa"]).toBe("done");
+    expect(states["result-overview"]).toBe("done");
+
+    // And the frontier is the variant block's first step — which is INTERACTIVE, so nothing auto-runs.
+    expect(position(FLOW, REGISTRY, store)).toMatchObject({
+      index: 12,
+      nodeId: "building-configurator-variant",
+    });
+  });
+
+  it("owes only the variant pass, never a historic solver", () => {
+    const store = baseSession();
+    commitVariantSwitch(store);
+
+    const { rerun } = resolve({ flow: FLOW, catalogue: FLOW, end: [], registry: REGISTRY, store });
+    const owed = rerun.map((node) => node.id);
+
+    expect(owed).toEqual([
+      "building-configurator-variant",
+      "technologies-variant",
+      "model-save-variant",
+      "run-calliope-variant",
+      "run-pypsa-variant",
+      "compare-variant",
+    ]);
+    // The whole point: not one of the base pass's solvers is owed again.
+    for (const historic of ["model-save", "run-calliope", "run-pypsa", "result-overview"]) {
+      expect(owed).not.toContain(historic);
+    }
+  });
+});
