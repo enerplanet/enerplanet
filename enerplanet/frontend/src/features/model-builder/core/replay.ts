@@ -31,23 +31,36 @@ export function replayBefore(initial: ModelData, log: readonly Transaction[], re
   return replay(initial, log, revision - 1);
 }
 
-/** The placement's own single commit, or `undefined` when it has none yet. */
+/** The placement's own newest commit, or `undefined` when it has none yet. */
 export function lastActionOf(
   log: readonly Transaction[],
   nodeId: string,
 ): Transaction | undefined {
-  return log.find((transaction) => transaction.node?.id === nodeId);
+  // Newest first: a re-run appends a successor for the same placement, and the successor is the state the
+  // placement stands behind. Reading the first match would report the ports it wrote once, not now.
+  for (let index = log.length - 1; index >= 0; index -= 1) {
+    if (log[index].node?.id === nodeId) return log[index];
+  }
+  return undefined;
 }
 
-/** Every port the placement's own commit wrote, in first-written order. */
+/**
+ * Every port the placement has ever written, across all its commits, in first-written order.
+ *
+ * A re-run appends a successor commit, and that successor need not rewrite everything the placement made —
+ * a cascade-only commit writes nothing at all. What the placement *contributed* is therefore cumulative:
+ * reading a single commit would either miss a port a successor added, or forget one an earlier commit wrote.
+ */
 export function writtenPortsOf(log: readonly Transaction[], nodeId: string): string[] {
-  const commit = lastActionOf(log, nodeId);
-  if (commit === undefined) return [];
-
   const ports: string[] = [];
-  for (const op of commit.primary) {
-    const [port] = op.path.split("/").filter(Boolean);
-    if (port !== undefined && !ports.includes(port)) ports.push(port);
+
+  for (const transaction of log) {
+    if (transaction.node?.id !== nodeId) continue;
+    for (const op of transaction.primary) {
+      const [port] = op.path.split("/").filter(Boolean);
+      if (port !== undefined && !ports.includes(port)) ports.push(port);
+    }
   }
+
   return ports;
 }
