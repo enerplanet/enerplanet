@@ -42,7 +42,7 @@ import type { Flow } from "../core/flow";
 import { transcript } from "../core/flow";
 import { createHttpGateway } from "../save/httpGateway";
 import { loadSession } from "../load/loader";
-import { saveSession } from "./actions";
+import { runPlacementOf, saveSession } from "./actions";
 import { autoRunFor, createAutoGuard } from "./autoRun";
 import { createVariantSessionGuard, persistVariantSession } from "./variantSession";
 import { useStoreVersion } from "./useStoreVersion";
@@ -315,11 +315,20 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     const moduleId = view.moduleId;
     try {
       if (at !== undefined && moduleId !== undefined) setHeld(at);
-      // In a workflow the transaction is stamped with the node id and its module; in test mode nothing is stamped.
-      await session.engine.runModule(
-        entry.module,
-        at === undefined || moduleId === undefined ? undefined : { id: at, moduleId },
-      );
+      // In a workflow the run is stamped with the placement it targets — itself the first time, a SUCCESSOR
+      // placement after that, so a re-run is a new entry in the list rather than a second commit under an id
+      // history already knows. In test mode nothing is stamped.
+      if (at === undefined || moduleId === undefined) {
+        await session.engine.runModule(entry.module);
+      } else {
+        await runPlacementOf({
+          placed: session.flow,
+          registry: workflow.registry,
+          store: session.store,
+          engine: session.engine,
+          placement: { id: at, moduleId },
+        });
+      }
       // The view snaps to the tip: a run is a change, so the session stops looking at an older placement.
       setViewed(undefined);
       setError(null);
@@ -428,7 +437,14 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
       setHeld(nodeId);
       void (async () => {
         try {
-          await session.engine.runModule(module, { id: nodeId, moduleId: module.id, auto: true });
+          // The same targeting rule as `run` — an auto step that has to run again is appended too.
+          await runPlacementOf({
+            placed: session.flow,
+            registry: workflow.registry,
+            store: session.store,
+            engine: session.engine,
+            placement: { id: nodeId, moduleId: module.id },
+          });
           setAutoStatus((current) =>
             current?.id === nodeId ? { id: nodeId, state: "done" } : current,
           );
@@ -443,7 +459,7 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         }
       })();
     },
-    [session.engine],
+    [session.engine, session.flow, session.store, workflow.registry],
   );
 
   /** The auto-run: the session runs the `auto` node it lands on, once, in workflow mode only. */
