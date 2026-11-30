@@ -192,3 +192,76 @@ describe("the auto-run guard (createAutoGuard)", () => {
     expect(guard.claim(next)).toBe(true);
   });
 });
+
+describe("the auto-run decision (autoRunFor), on a node waiting for a run to finish", () => {
+  const MEME_RUN: PortKey = "memeRun";
+  const MEME_LEG: PortKey = "memePypsaLeg";
+
+  /** The run everything downstream waits on: its OWN output is the thing it exists to make. */
+  const firstLeg = defineModule({
+    id: "first-leg",
+    params: [{ port: MEME_RUN }],
+    produces: [MEME_RUN],
+    affect: {},
+    layout: [],
+    auto: true,
+    run: (ctx) => ctx.commit({ memeRun: { framework: "calliope", status: "pending" } }),
+    // A complaint about a port it MAKES — "I have not made my thing yet" — which is the reason to run.
+    validate: (ctx) =>
+      ctx.store.memeRun === undefined ? [{ port: MEME_RUN, message: "not run yet" }] : [],
+  });
+
+  /** The leg behind it: it needs that run to have REACHED `completed`, not merely to exist. */
+  const secondLeg = defineModule({
+    id: "second-leg",
+    params: [{ port: MEME_RUN, required: true }, { port: MEME_LEG }],
+    produces: [MEME_LEG],
+    affect: {},
+    layout: [],
+    auto: true,
+    run: (ctx) => ctx.commit({ memePypsaLeg: { framework: "pypsa", status: "completed" } }),
+    // A complaint about a port it does NOT make — it is waiting on someone else's work.
+    validate: (ctx) =>
+      ctx.store.memeRun?.status === "completed" ? [] : [{ port: MEME_RUN, message: "still pending" }],
+  });
+
+  const FLOW: Flow = [
+    { id: "first", moduleId: "first-leg" },
+    { id: "second", moduleId: "second-leg" },
+  ];
+  const REGISTRY: ModuleRegistry = { "first-leg": firstLeg, "second-leg": secondLeg };
+
+  /** A session whose run is in flight — the record exists, so the required-port check is satisfied. */
+  function withRun(run: { framework: "calliope"; status: string }): Store {
+    const store = createStore({}, { deriveCascade: createInvalidator(FLOW, REGISTRY) });
+    store.applyTransaction(
+      [{ op: "replace", path: portPath(MEME_RUN), prev: undefined, next: run }],
+      undefined,
+      { node: { id: "first", moduleId: "first-leg" } },
+    );
+    return store;
+  }
+
+  it("runs the node whose complaint is about its OWN output — a wait must not deadlock it", () => {
+    const store = createStore({}, { deriveCascade: createInvalidator(FLOW, REGISTRY) });
+
+    // `memeRun` is absent and the node's own verdict says so. That is the reason to RUN, not to wait: read as a
+    // wait, the one node that can clear the complaint would wait on itself forever.
+    expect(autoRunFor(FLOW, REGISTRY, store)).toMatchObject({ id: "first" });
+  });
+
+  it("WAITS on the node whose complaint is about an input that exists but is not READY", () => {
+    const store = withRun({ framework: "calliope", status: "pending" });
+
+    // The required port is present, so the blocked check passes and the node looks runnable — the module is the
+    // only thing that knows the run has not reached `completed`, and calling it here throws instead of waiting.
+    expect(position(FLOW, REGISTRY, store)).toMatchObject({ index: 1, nodeId: "second" });
+    expect(autoRunFor(FLOW, REGISTRY, store)).toBeUndefined();
+  });
+
+  it("runs it as soon as the run it waits on reaches completed", () => {
+    const store = withRun({ framework: "calliope", status: "completed" });
+
+    expect(autoRunFor(FLOW, REGISTRY, store)).toMatchObject({ id: "second" });
+  });
+});
