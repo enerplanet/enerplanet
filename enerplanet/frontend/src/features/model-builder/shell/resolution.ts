@@ -28,6 +28,8 @@ export interface ResolutionInput {
 export interface SessionResolution {
   /** The flow as it should stand once this is applied — the given flow, plus what the resolver appends. */
   readonly flow: Flow;
+  /** The placements this resolution ADDS to the flow, in the order they will appear. */
+  readonly adding: readonly FlowNode[];
   /** The placements that still owe work, in order — what the frame runs next. */
   readonly rerun: readonly FlowNode[];
   /** Ports nothing can make. The flow cannot resolve from here, and the frame has to say so. */
@@ -41,9 +43,11 @@ export interface SessionResolution {
 export function resolveSession(input: ResolutionInput): SessionResolution {
   const resolution = resolve(input);
   const flow = applyTo(input.flow, resolution, input.end);
+  const held = new Set(input.flow.map((node) => node.id));
 
   return {
     flow,
+    adding: flow.filter((node) => !held.has(node.id)),
     rerun: resolution.rerun,
     unresolved: resolution.unresolved,
     broad: resolution.broad,

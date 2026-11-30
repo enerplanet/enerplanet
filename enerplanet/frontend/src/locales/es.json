@@ -3382,6 +3382,12 @@
     },
     "recommended": {
       "title": "Próximos pasos sugeridos"
+    },
+    "resolution": {
+      "blocked": "Nada disponible puede aportar {{ports}}, así que el flujo no puede terminar aquí.",
+      "adding": "El flujo no puede terminar hasta que se ejecuten:",
+      "apply": "Añadirlos",
+      "dismiss": "Ahora no"
     }
   }
 }

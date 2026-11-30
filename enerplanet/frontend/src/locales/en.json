@@ -3381,6 +3381,12 @@
     },
     "recommended": {
       "title": "Suggested next steps"
+    },
+    "resolution": {
+      "blocked": "Nothing available can provide {{ports}}, so the flow cannot finish here.",
+      "adding": "The flow cannot finish until these run:",
+      "apply": "Add them",
+      "dismiss": "Not now"
     }
   }
 }

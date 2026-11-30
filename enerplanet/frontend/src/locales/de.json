@@ -3381,6 +3381,12 @@
     },
     "recommended": {
       "title": "Vorgeschlagene nächste Schritte"
+    },
+    "resolution": {
+      "blocked": "Nichts Verfügbares kann {{ports}} liefern — der Ablauf kann hier nicht abschließen.",
+      "adding": "Der Ablauf kann erst abschließen, wenn diese Schritte laufen:",
+      "apply": "Hinzufügen",
+      "dismiss": "Jetzt nicht"
     }
   }
 }

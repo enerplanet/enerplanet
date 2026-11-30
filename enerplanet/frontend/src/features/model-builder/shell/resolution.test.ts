@@ -78,6 +78,8 @@ describe("the end block", () => {
     expect(result.changes).toBe(true);
     // What was appended is now what the flow still owes — the frame walks into it with no further instruction.
     expect(position(result.flow, REGISTRY, store).nodeId).toBe("save");
+    // And it is reported as added, so the bar can name it without diffing the two flows itself.
+    expect(result.adding.map((entry) => entry.id)).toEqual(["save", "run", "results"]);
   });
 
   it("is not appended when the tail already reaches it", () => {

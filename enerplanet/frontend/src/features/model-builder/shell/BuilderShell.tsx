@@ -52,7 +52,9 @@ import { LedgerBar } from "./LedgerBar";
 import { StepsPanel } from "./StepsPanel";
 import { MAP_PROVIDER, MODULES, bindModelSaveSession } from "./moduleRegistry";
 import { frameView, type FrameMode } from "./frameMode";
-import { loadDefaultWorkflow, type Workflow } from "./workflow";
+import { loadDefaultWorkflow, loadEndBlock, type Workflow, type WorkflowBlock } from "./workflow";
+import { resolveSession, type SessionResolution } from "./resolution";
+import { ResolutionBar } from "./ResolutionBar";
 import { appendRecommended, recommendedFor, takeableSections } from "../workflows/recommended";
 import type { RecommendedSection } from "../workflows/types";
 import { createInvalidator } from "../core/invalidate";
@@ -142,6 +144,28 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
 
   // Workflow mode is the default, so the first session is seeded from the flow.
   const [session, setSession] = useState<Session>(() => sessionFor(workflow, workflow.initial, identity));
+
+  /** The end block: the document every resolved flow has to finish on. */
+  const [endBlock, setEndBlock] = useState<WorkflowBlock | undefined>(undefined);
+
+  // Read once — the end block belongs to the deployment, not to this session, and cannot change under one.
+  useEffect(() => {
+    let cancelled = false;
+    void loadEndBlock()
+      .then((block) => {
+        if (!cancelled) setEndBlock(block);
+      })
+      .catch(() => {
+        // A missing end block is a data condition, not a failure: the resolution then has nothing to append,
+        // and the frame carries on exactly as it did before any of this existed.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** The resolution the frame is holding for an answer — set only when one is broad enough to ask about. */
+  const [pendingResolution, setPendingResolution] = useState<SessionResolution | null>(null);
 
   /** The node a run is holding the view on: set while that run is in flight, cleared once its effects have landed. */
   const [held, setHeld] = useState<string | undefined>(undefined);
@@ -433,6 +457,32 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
   }, [launchAuto, mode.kind, session.store, storeVersion, workflow]);
 
   /**
+   * The resolution, after every change: what the flow still owes, and what has to be added so it can finish.
+   *
+   * A narrow one applies itself — the ordinary case is one placement that went stale, and the steps panel
+   * already shows which. A broad one waits for the user instead of reshaping the flow underneath them.
+   */
+  useEffect(() => {
+    if (mode.kind !== "workflow") return;
+
+    const resolution = resolveSession({
+      flow: session.flow,
+      catalogue: workflow.flow,
+      end: endBlock?.flow ?? [],
+      registry: workflow.registry,
+      store: session.store,
+    });
+
+    // Nothing to append: the walk below the bar carries on by itself, and the panel shows what is stale.
+    if (!resolution.changes) return;
+    if (resolution.broad) {
+      setPendingResolution(resolution);
+      return;
+    }
+    setSession((current) => ({ ...current, flow: resolution.flow }));
+  }, [endBlock, mode.kind, session.flow, session.store, storeVersion, workflow]);
+
+  /**
    * The fork's own session (`variantSession.ts`): committing `modelId` is the switch, so the shell writes
    * the copy's row once.
    */
@@ -477,6 +527,20 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     />
   );
 
+  /** The resolution bar — rendered only when the resolver has something the frame will not just do. */
+  const resolutionBar =
+    pendingResolution === null ? null : (
+      <ResolutionBar
+        adding={pendingResolution.adding}
+        unresolved={pendingResolution.unresolved}
+        onApply={() => {
+          setSession((current) => ({ ...current, flow: pendingResolution.flow }));
+          setPendingResolution(null);
+        }}
+        onDismiss={() => setPendingResolution(null)}
+      />
+    );
+
   // Nothing on screen while the load is in flight: the flow's seed would render first and read as data loss.
   if (loading) {
     return (
@@ -493,6 +557,7 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
       <div className="flex h-full min-h-0 bg-background">
         <div className="relative flex min-w-0 flex-1 flex-col">
           {bar}
+          {resolutionBar}
 
           <div className="flex min-h-0 flex-1 items-center justify-center p-6">
             <p className="text-sm text-muted-foreground">{t("modelBuilder.shell.noNode")}</p>
@@ -539,6 +604,7 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
       {/* The module column: everything the module's declaration composes, plus the frame's own bars. */}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {bar}
+        {resolutionBar}
 
         <div className="flex min-h-0 flex-1">
           {/* Bounded box: up to ⅓ of the content area. The module owns what happens inside it. */}

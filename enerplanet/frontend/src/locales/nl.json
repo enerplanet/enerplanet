@@ -3381,6 +3381,12 @@
     },
     "recommended": {
       "title": "Voorgestelde volgende stappen"
+    },
+    "resolution": {
+      "blocked": "Niets beschikbaars kan {{ports}} leveren, dus de flow kan hier niet afronden.",
+      "adding": "De flow kan pas afronden als deze stappen draaien:",
+      "apply": "Toevoegen",
+      "dismiss": "Niet nu"
     }
   }
 }
