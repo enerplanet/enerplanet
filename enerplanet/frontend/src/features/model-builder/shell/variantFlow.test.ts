@@ -26,11 +26,13 @@ import { fc } from "../core/fixtures";
 import { issuesFor as calliopeIssues } from "../modules/run-meme-calliope";
 import { issuesFor as pypsaIssues } from "../modules/run-meme-pypsa";
 import { issuesFor as overviewIssues } from "../modules/result-overview";
+import { issuesFor as startIssues } from "../modules/model-start";
 
 /** The frame's own adapter: a module validates from the context, and its `issuesFor` reads the projection. */
 const CALLIOPE_VALIDATE: Module["validate"] = (ctx) => calliopeIssues(ctx.store);
 const PYPSA_VALIDATE: Module["validate"] = (ctx) => pypsaIssues(ctx.store);
 const OVERVIEW_VALIDATE: Module["validate"] = (ctx) => overviewIssues(ctx.store);
+const START_VALIDATE: Module["validate"] = (ctx) => startIssues(ctx.store);
 
 /** The shipped order, exactly: `backend/cmd/seed/default_workflow.json`. */
 const PLACEMENTS: readonly [string, string][] = [
@@ -107,6 +109,7 @@ const REGISTRY: ModuleRegistry = Object.fromEntries(
       [],
       ["modelName", "fromDate", "toDate", "resolution", "region", "cookingCarrier", "mode", "electricityPrices"],
       {},
+      START_VALIDATE,
     ),
     stub("area-draw", [{ port: "region", required: true }, { port: "coordinates" }], ["coordinates"], {}),
     stub(
@@ -310,6 +313,31 @@ describe("the shipped flow, driven to the variant switch", () => {
       index: 12,
       nodeId: "building-configurator-variant",
     });
+  });
+
+  it("does not let a re-run of model-start excuse it for having no name", () => {
+    // The reported trap: a successor placement re-makes everything its original writes, so counting it as a
+    // "later producer" made the original's OWN complaint vanish — and the flow then walked all the way to the
+    // save node with no name at all, where the only thing left to say was "the model has no name".
+    //
+    // A re-run is the same POSITION executed again, appended to the end of the transcript. A placement's name is
+    // what tells it apart from a different position that places the same module (the variant block); the id does
+    // not, because it changes on every re-run.
+    const flow: Flow = [...FLOW, { id: "18-model-start", moduleId: "model-start" }];
+    const store = createStore(
+      { ...BASE, modelName: undefined },
+      { deriveCascade: createInvalidator(flow, REGISTRY) },
+    );
+
+    // The original ran, and ran with nothing to change: `model-start` commits only what differs, so an unnamed
+    // run still seals a commit — which is how it has a verdict to complain with at all.
+    store.applyTransaction([], undefined, { node: { id: "model-start", moduleId: "model-start" } });
+
+    expect(startIssues(store.data).map((issue) => issue.port)).toContain("modelName");
+
+    // So it is stale, and the frontier rests on it: the name is the model's, and nothing downstream makes one.
+    expect(nodeStates(flow, REGISTRY, store)["model-start"]).toBe("stale");
+    expect(position(flow, REGISTRY, store)).toMatchObject({ index: 0, nodeId: "model-start" });
   });
 
   it("owes only the variant pass, never a historic solver", () => {

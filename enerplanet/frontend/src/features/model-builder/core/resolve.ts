@@ -12,6 +12,7 @@
  */
 
 import type { Flow, FlowNode, ModuleRegistry } from "./flow";
+import { nodeName } from "./flow";
 import { requiredPorts } from "./module";
 import type { ModelData, PortKey } from "./ports";
 import { lastActionOf, writtenPortsOf } from "./replay";
@@ -172,6 +173,13 @@ function owesWork(store: Store, flow: Flow, registry: ModuleRegistry, index: num
  * When it does, an earlier writer's loss of that port is superseded: the flow makes it again downstream. Two
  * placements may write one port — the variant block deliberately does — and the later writer is the one that
  * counts.
+ *
+ * A RE-RUN of the same placement is not a later point in the flow: it is the same position, executed again, and
+ * its commit is appended to the end of the transcript. Counting it would let a successor excuse its own original
+ * for everything the original writes — which read as `model-start` being done with no name at all, because
+ * `18-model-start` "makes" `modelName` too. A placement's NAME is what tells the two apart: it is stable across
+ * re-runs, and the id is not (`nodeName`). So the test is the name, not the module — two different positions that
+ * happen to place the same module (the variant block) still supersede each other.
  */
 export function hasLaterProducer(
   flow: Flow,
@@ -179,9 +187,13 @@ export function hasLaterProducer(
   index: number,
   port: PortKey,
 ): boolean {
+  const name = nodeName(flow[index]);
+
   for (let later = index + 1; later < flow.length; later += 1) {
+    if (nodeName(flow[later]) === name) continue;
     if (registry[flow[later].moduleId]?.produces.includes(port) === true) return true;
   }
+
   return false;
 }
 

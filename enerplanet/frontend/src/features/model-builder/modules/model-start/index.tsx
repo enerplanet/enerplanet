@@ -171,7 +171,7 @@ function takeHeld(): Partial<ModelData> {
 }
 
 /** What is missing, or wrong, for a model to start. */
-function issuesFor(projection: Readonly<ModelData>): ValidationIssue[] {
+export function issuesFor(projection: Readonly<ModelData>): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const name = projection.modelName;
 
