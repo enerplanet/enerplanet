@@ -163,6 +163,30 @@ describe("inputs the flow can no longer make", () => {
     expect(cataloguePrefixFor(["buildings"], catalogue, REGISTRY).map((entry) => entry.id)).toEqual(["a", "b"]);
     expect(cataloguePrefixFor(["memeRun"], catalogue, REGISTRY)).toEqual([]);
   });
+
+  it("says where the prefix belongs — in front of the placement it fills in for", () => {
+    const placements = [node("start", "start"), node("save", "save")];
+    const catalogue = [node("draw-c", "draw"), node("grid-c", "grid")];
+    const store = createStore({ region: { country: "DE", state: "BW" } });
+
+    const result = resolve({ flow: placements, catalogue, end: [], registry: REGISTRY, store });
+
+    // `start` runs first; then `save` needs `buildings`, which the prefix makes — so the prefix goes between
+    // them, in front of the placement it fills in for, and both still have to run.
+    expect(result.rerun.map((entry) => entry.id)).toEqual(["start", "save"]);
+    expect(result.append.map((entry) => entry.id)).toEqual(["draw-c", "grid-c"]);
+    expect(result.insertAt).toBe(1);
+  });
+
+  it("has nothing to insert, and says so, when no placement needed the catalogue", () => {
+    const placements = [node("start", "start")];
+    const store = storeWith(placements);
+
+    const result = resolve({ flow: placements, catalogue: [], end: [], registry: REGISTRY, store });
+
+    expect(result.append).toEqual([]);
+    expect(result.insertAt).toBe(1);
+  });
 });
 
 describe("whether the tail reaches the end block", () => {

@@ -33,6 +33,14 @@ export interface Resolution {
   readonly rerun: readonly FlowNode[];
   /** The catalogue prefix to append, for inputs nothing left in the flow can make. */
   readonly append: readonly FlowNode[];
+  /**
+   * Where `append` belongs: the index of the first placement that needed what the prefix makes, or the flow's
+   * length when nothing did.
+   *
+   * The prefix has to run before the placement it fills in for, so it goes in front of it — which also keeps the
+   * order walkable, since a catalogue prefix is self-satisfying and the placement it precedes comes after it.
+   */
+  readonly insertAt: number;
   /** Ports nothing can make: not in the flow, and not produced anywhere in the catalogue. Stops the walk. */
   readonly unresolved: readonly PortKey[];
   /** The tail does not reach the end block, so the end block must be appended after it. */
@@ -48,8 +56,10 @@ export function resolve({ flow, catalogue, end, registry, store }: ResolveInput)
   const rerun: FlowNode[] = [];
   const append: FlowNode[] = [];
   const unresolved: PortKey[] = [];
+  /** The index of the first placement something had to be appended for — where the prefix belongs. */
+  let neededAt: number | undefined;
 
-  for (const node of flow) {
+  for (const [index, node] of flow.entries()) {
     const module = registry[node.moduleId];
     // A placement naming a module the registry does not declare says nothing about the store.
     if (module === undefined) continue;
@@ -63,7 +73,10 @@ export function resolve({ flow, catalogue, end, registry, store }: ResolveInput)
     const missing = requiredPorts(module).filter((port) => !available.has(port));
 
     if (missing.length > 0) {
-      for (const candidate of cataloguePrefixFor(missing, catalogue, registry)) {
+      const prefix = cataloguePrefixFor(missing, catalogue, registry);
+      if (prefix.length > 0 && neededAt === undefined) neededAt = index;
+
+      for (const candidate of prefix) {
         if (append.some((appended) => appended.id === candidate.id)) continue;
         append.push(candidate);
         // The catalogue is appended ABOVE this placement, so what it makes is available here.
@@ -86,6 +99,7 @@ export function resolve({ flow, catalogue, end, registry, store }: ResolveInput)
     rerun,
     append,
     unresolved,
+    insertAt: neededAt ?? flow.length,
     appendEnd: !endsWith(flow, end),
     // Appending structure, or re-running more than one placement, is worth asking about. One placement is the
     // ordinary "changed something, it went stale" case, which the flow carries on from by itself.
