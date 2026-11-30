@@ -3047,6 +3047,7 @@
       "description": "Dibuje el área donde se construye el modelo. Uno o varios polígonos: todo lo demás se genera dentro de ellos.",
       "mapTitle": "Área",
       "mapHint": "Dibuje el área en el mapa. Clic para colocar vértices; clic en el marcador de inicio para cerrarla, o clic derecho. Escape cancela.",
+      "availabilityHint": "Las zonas sombreadas tienen datos 3D disponibles.",
       "draw": "Dibujar área",
       "drawing": "Dibujando…",
       "unapplied": "Esta área aún no se ha aplicado.",
@@ -3073,6 +3074,7 @@
       "period": {
         "label": "Periodo",
         "none": "Aún no se ha elegido un periodo.",
+        "test": "Prueba (2 días)",
         "q1": "T1",
         "q2": "T2",
         "q3": "T3",
@@ -3220,6 +3222,7 @@
       "subtitle": "Redacta los flujos que ejecuta el Model Builder",
       "new": "Nuevo flujo",
       "newSubflow": "Nuevo subflujo",
+      "newEnd": "Nuevo flujo final",
       "buildYourOwn": "Crea tu propio módulo",
       "loading": "Cargando flujos...",
       "loadError": "No se pudieron cargar los flujos: {{reason}}",
@@ -3240,7 +3243,8 @@
         "id": "id: {{id}}",
         "create": "Crear",
         "cancel": "Cancelar",
-        "subflowNote": "Un subflujo es un fragmento: se inserta en otro flujo de trabajo y se valida donde se inserta, no por sí solo."
+        "subflowNote": "Un subflujo es un fragmento: se inserta en otro flujo de trabajo y se valida donde se inserta, no por sí solo.",
+        "endNote": "El flujo final es el tramo que ejecuta todo modelo resuelto (guardar → ejecutar → ejecutar → resultado). El builder lo añade una vez resuelta la invalidación."
       },
       "editor": {
         "addNode": "Añadir nodo",

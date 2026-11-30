@@ -3046,6 +3046,7 @@
       "description": "Teken het gebied waarin het model wordt gebouwd. Een of meer polygonen — al het overige wordt daarbinnen gegenereerd.",
       "mapTitle": "Gebied",
       "mapHint": "Teken het gebied op de kaart. Klik om hoekpunten te plaatsen; klik op de startmarkering om het te sluiten, of rechtsklik. Escape annuleert.",
+      "availabilityHint": "Gearceerde gebieden hebben 3D-gegevens beschikbaar.",
       "draw": "Gebied tekenen",
       "drawing": "Tekenen…",
       "unapplied": "Dit gebied is nog niet toegepast.",
@@ -3072,6 +3073,7 @@
       "period": {
         "label": "Periode",
         "none": "Nog geen periode gekozen.",
+        "test": "Test (2 dagen)",
         "q1": "K1",
         "q2": "K2",
         "q3": "K3",
@@ -3219,6 +3221,7 @@
       "subtitle": "Stel de stromen samen die de Model Builder uitvoert",
       "new": "Nieuwe workflow",
       "newSubflow": "Nieuwe subflow",
+      "newEnd": "Nieuwe eindworkflow",
       "buildYourOwn": "Bouw je eigen module",
       "loading": "Workflows laden...",
       "loadError": "De workflows konden niet worden geladen: {{reason}}",
@@ -3239,7 +3242,8 @@
         "id": "id: {{id}}",
         "create": "Aanmaken",
         "cancel": "Annuleren",
-        "subflowNote": "Een subflow is een fragment: hij wordt in een andere workflow ingevoegd en gevalideerd waar hij wordt ingevoegd, niet op zichzelf."
+        "subflowNote": "Een subflow is een fragment: hij wordt in een andere workflow ingevoegd en gevalideerd waar hij wordt ingevoegd, niet op zichzelf.",
+        "endNote": "De eindworkflow is het staartstuk dat elk opgelost model uitvoert (opslaan → run → run → resultaat). De builder voegt hem toe zodra de invalidatie is opgelost."
       },
       "editor": {
         "addNode": "Knooppunt toevoegen",

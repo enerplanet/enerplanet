@@ -19,9 +19,20 @@ import {
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
 import { getDraft, setDraft, useDraft } from "./draft";
+import { useAvailability } from "./availability";
+
+// Re-exported so the shell installs the slot through the module's entry, never by reaching into its files.
+export { setAvailabilitySource } from "./availability";
+export type { AvailabilitySource, AvailableArea } from "./availability";
 
 /** The layer the drawn area goes on. The module names it, which is how the service works. */
 const AREA_LAYER = "area-draw-polygons";
+
+/** The layer the data-availability overlay goes on — created before `AREA_LAYER`, so the drawn area reads on top. */
+const AVAILABILITY_LAYER = "data-availability";
+
+/** The overlay's colour: the indigo the legacy configurator uses for its "3D city data available" regions. */
+const AVAILABILITY_COLOR = "#6366f1";
 
 /** Mean Earth radius (IUGG), in kilometres — the sphere `areaKm2` measures on. */
 const EARTH_RADIUS_KM = 6371.0088;
@@ -143,6 +154,7 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
   const { t } = useTranslation();
   // The draft lives outside React (`draft.ts`): this module renders once per region, so two `useState`s would fight over the layer.
   const draft = useDraft();
+  const availability = useAvailability();
   const [drawing, setDrawing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +175,24 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
   useEffect(() => {
     setConfirmed(false);
   }, [draft]);
+
+  // Where data is available, drawn under the model area. Declared before the area effect so the layer is
+  // created first and the drawn area (the interactive one) reads on top. Only the `map` region writes it.
+  useEffect(() => {
+    if (region !== "map" || map === undefined) return;
+    map.createLayer(AVAILABILITY_LAYER, { color: AVAILABILITY_COLOR });
+    map.clearLayer(AVAILABILITY_LAYER);
+    const areas = availability.areas;
+    if (areas.length === 0) return;
+    map.addFeatures(AVAILABILITY_LAYER, {
+      type: "FeatureCollection",
+      features: areas.map((area) => ({
+        type: "Feature" as const,
+        properties: { label: area.label },
+        geometry: area.geometry,
+      })),
+    });
+  }, [map, region, availability.areas]);
 
   // What is drawn is on the map — the draft, not the applied area. Only the `map` region does this.
   useEffect(() => {
@@ -196,6 +226,7 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     if (region !== "map" || map === undefined) return undefined;
     return () => {
       map.removeLayer(AREA_LAYER);
+      map.removeLayer(AVAILABILITY_LAYER);
     };
   }, [map, region]);
 
@@ -244,6 +275,14 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
       <div className="pointer-events-auto flex max-h-full max-w-md flex-col gap-3 overflow-auto rounded-lg border border-border bg-card/95 p-4 shadow-sm">
         <h3 className="shrink-0 text-base font-semibold">{t("modelBuilder.area-draw.mapTitle")}</h3>
         <p className="shrink-0 text-sm text-muted-foreground">{t("modelBuilder.area-draw.mapHint")}</p>
+        <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          <span
+            className="inline-block h-2.5 w-2.5 rounded-sm"
+            style={{ backgroundColor: AVAILABILITY_COLOR }}
+            aria-hidden
+          />
+          {t("modelBuilder.area-draw.availabilityHint")}
+        </p>
 
         <button
           type="button"
