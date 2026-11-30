@@ -6,11 +6,12 @@
  * and the module's gate satisfied; `stale` when that work was pruned or its inputs went away; `pending` when
  * it has no commit yet.
  *
- * Staleness is the resolver's model, not a second one: "the store is missing a port this placement needs, or
- * it no longer holds the work this placement did". The lost ports are read through `lostPorts` — the same
- * function that puts a placement into the resolver's `rerun` — so the step list and `resolve()` cannot
- * disagree about whether a placement is finished. Nothing here is invalidated by a LATER placement's commit:
- * what a commit removed is read from the store, and the store belongs to this branch alone.
+ * Staleness is the resolver's model, not a second one, and it is decided against the FLOW'S ORDER rather than
+ * against the store alone: the store says what a placement wrote and what survives, and the flow says who else
+ * makes it. A lost port that a LATER placement also makes is superseded rather than owed — the flow makes it
+ * again downstream — and a required port counts as available when a step ahead of this one makes it. The lost
+ * ports come through `lostPorts` and the availability through `availableAt`, the same two the resolver's own
+ * walk uses, so the step list and `resolve()` cannot disagree about whether a placement is finished.
  *
  * `index` is the frontier — the first placement that is not done — where the work resumes.
  */
@@ -19,7 +20,7 @@ import { nodeName, type Flow, type ModuleRegistry } from "./flow";
 import { requiredPorts, type Module } from "./module";
 import type { PortKey } from "./ports";
 import { lastActionOf } from "./replay";
-import { lostPorts } from "./resolve";
+import { availableAt, hasLaterProducer, lostPorts } from "./resolve";
 import type { Store } from "./store";
 
 /** The three states derivable from history — the rest of `NodeState` is session or runtime. */
@@ -51,9 +52,11 @@ export function positionReport(
   registry: ModuleRegistry,
   store: Store,
 ): NodePosition[] {
-  return flow.map((node) => {
+  return flow.map((node, index) => {
     const module: Module | undefined = registry[node.moduleId];
-    const blocked = module === undefined ? [] : missingFromStore(module, store);
+    // Order-aware, not store-only: a step AHEAD of this one that makes a port means it is not blocked on it.
+    const available = availableAt(flow, registry, store, index);
+    const blocked = module === undefined ? [] : missingFrom(module, available);
 
     const transaction = lastActionOf(store.log, node.id);
 
@@ -68,8 +71,11 @@ export function positionReport(
       };
     }
 
-    // The placement's own commits are the truth about what it wrote, and the store about what survives.
-    const pruned = lostPorts(store, node.id);
+    // The placement's own commits are the truth about what it wrote, the store about what survives — and a port
+    // a LATER placement also makes is superseded, so losing it is not work this placement owes again.
+    const pruned = lostPorts(store, node.id).filter(
+      (port) => !hasLaterProducer(flow, registry, index, port),
+    );
 
     // The module's own verdict on the store — what makes "every node is done" mean the model is whole.
     const issues = module?.validate?.({ store: store.data }) ?? [];
@@ -117,6 +123,6 @@ export function activeNode(
   return current.complete ? undefined : flow[current.index];
 }
 
-function missingFromStore(module: Module, store: Store): PortKey[] {
-  return requiredPorts(module).filter((port) => store.data[port] === undefined);
+function missingFrom(module: Module, available: ReadonlySet<PortKey>): PortKey[] {
+  return requiredPorts(module).filter((port) => !available.has(port));
 }

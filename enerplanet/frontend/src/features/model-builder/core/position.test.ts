@@ -29,10 +29,12 @@ const start = defineModule({
   validate: () => [],
 });
 
+/** `produces` is what `run` writes — not what `params` reads. Over-declaring it makes a placement a false
+ * producer for the ones after it, which supersession and availability both read. */
 const draw = defineModule({
   id: "draw",
   params: [{ port: REGION, required: true }, { port: COORDINATES }],
-  produces: [REGION, COORDINATES],
+  produces: [COORDINATES],
   affect: { region: [COORDINATES] },
   layout: [],
   run: (ctx) => {
@@ -45,7 +47,7 @@ const draw = defineModule({
 const grid = defineModule({
   id: "grid",
   params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }],
-  produces: [COORDINATES, BUILDINGS],
+  produces: [BUILDINGS],
   affect: { coordinates: [BUILDINGS] },
   layout: [],
   run: (ctx) => {
@@ -58,7 +60,7 @@ const grid = defineModule({
 const save = defineModule({
   id: "save",
   params: [{ port: BUILDINGS, required: true }, { port: SAVE_RESULT }],
-  produces: [BUILDINGS, SAVE_RESULT],
+  produces: [SAVE_RESULT],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ saveResult: { modelId: 1, created: true } }),
@@ -138,8 +140,9 @@ describe("the position is the frontier: the first placement that is not done", (
 
     expect(current).toMatchObject({ index: 2, nodeId: "grid", complete: false });
     expect(report[2]).toMatchObject({ state: "stale", pruned: [BUILDINGS] });
-    // save ran, but its input is gone — it cannot be called done either
-    expect(report[3]).toMatchObject({ state: "stale", blocked: [BUILDINGS] });
+    // save keeps its own work, and its input is not gone for good: `grid` sits ahead of it and makes
+    // `buildings`, so save owes nothing and is not blocked. Only `grid` is owed.
+    expect(report[3]).toMatchObject({ state: "done", blocked: [] });
     expect(report.slice(0, 2).map((entry) => entry.state)).toEqual(["done", "done"]);
   });
 
@@ -318,7 +321,7 @@ describe("the step list and the resolver agree about what is finished", () => {
     expect(states.draw).toBe("done");
   });
 
-  it("parts from the step list exactly where an input is missing but about to be remade", async () => {
+  it("agrees with the resolver about a placement whose input a step ahead of it will remake", async () => {
     const store = createStore(seed());
     await runAll(store);
     store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: GRID_BUILDINGS }]);
@@ -326,11 +329,12 @@ describe("the step list and the resolver agree about what is finished", () => {
     const states = nodeStates(FLOW, registry, store);
     const { rerun } = resolve({ flow: FLOW, catalogue: [], end: [], registry, store });
 
-    // `save` ran and its own output is untouched, so the resolver does not owe it — grid's re-run puts
-    // `buildings` back before save matters. The step list, reading the store as it stands, flags it.
-    // Both are defensible; which one the user should see is a decision, not an accident.
+    // `grid` owes its work; `save` does not — it kept its own output, and its input is not gone for good,
+    // because `grid` ahead of it makes `buildings`. The resolver's walk and the step list now answer from the
+    // same rule, which is the point: one rule, read in two places.
     expect(rerun.map((entry) => entry.id)).toEqual(["grid"]);
-    expect(states.save).toBe("stale");
+    expect(states.grid).toBe("stale");
+    expect(states.save).toBe("done");
   });
 
   it("leaves a placement it can never run to the shell, rather than pretending to run it", () => {
@@ -346,5 +350,71 @@ describe("the step list and the resolver agree about what is finished", () => {
     // The step list still shows the work as owed; `unresolved` is what tells the shell that it cannot be done
     // where the flow stands, and that something has to be appended first.
     expect(nodeStates(onlySave, registry, store).save).toBe("pending");
+  });
+});
+
+
+describe("a second pass over the same port decides the first, not the store alone", () => {
+  /** Writes `buildings`. */
+  const maker = defineModule({
+    id: "maker",
+    params: [{ port: BUILDINGS }],
+    produces: [BUILDINGS],
+    affect: {},
+    layout: [],
+    run: (ctx) => {
+      ctx.read(BUILDINGS);
+      ctx.commit({ buildings: fc([building("b1")]) });
+    },
+    validate: () => [],
+  });
+
+  /** Needs `buildings`, writes `saveResult`. */
+  const consumer = defineModule({
+    id: "consumer",
+    params: [{ port: BUILDINGS, required: true }, { port: SAVE_RESULT }],
+    produces: [SAVE_RESULT],
+    affect: {},
+    layout: [],
+    run: (ctx) => {
+      ctx.read(SAVE_RESULT);
+      ctx.commit({ saveResult: { modelId: 1, created: true } });
+    },
+    validate: () => [],
+  });
+
+  const local: ModuleRegistry = { maker, consumer };
+
+  /**
+   * A first pass, then a SECOND writer of the same port — the shape the default flow has, where the variant
+   * block saves and re-runs against a new model and writes the very ports the first pass wrote.
+   */
+  const twoPasses = [
+    { id: "maker", moduleId: "maker" },
+    { id: "consumer", moduleId: "consumer" },
+    { id: "maker-variant", moduleId: "maker" },
+  ];
+
+  it("reads the first pass as done and rests the frontier on the second, not back at the start", async () => {
+    const store = createStore(seed());
+    const engine = createEngine(store);
+    await engine.runModule(maker, { id: "maker", moduleId: "maker" });
+    await engine.runModule(consumer, { id: "consumer", moduleId: "consumer" });
+
+    // A change wipes the port both passes make, while the second pass has not run yet. That is exactly what the
+    // variant block does to the first pass: `saveResult → memeRun`, and both passes write both.
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: store.data.buildings }]);
+
+    const states = nodeStates(twoPasses, local, store);
+
+    // The first pass is done: a LATER placement makes `buildings`, so its loss is superseded rather than owed.
+    expect(states.maker).toBe("done");
+    // And the consumer keeps its own work; `buildings` is available to it because `maker` ahead of it makes it.
+    expect(states.consumer).toBe("done");
+
+    // So the frontier is the second pass — forward, where the work actually is.
+    expect(position(twoPasses, local, store)).toMatchObject({ index: 2, nodeId: "maker-variant" });
+    const { rerun } = resolve({ flow: twoPasses, catalogue: [], end: [], registry: local, store });
+    expect(rerun.map((entry) => entry.id)).toEqual(["maker-variant"]);
   });
 });

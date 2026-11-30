@@ -134,7 +134,9 @@ describe("the steps panel reads the whole workflow", () => {
   });
 
   it("carries the reason: the ports a stale step wrote that are gone", () => {
-    const workflow = workflowOf(TWO_STEPS.nodes);
+    // ONE placement of the module: with a second one after it, that later placement would also make `modelName`
+    // and supersede the first — which is a different case, covered in `position.test.ts`.
+    const workflow = workflowOf([{ id: "first", moduleId: example.module.id, label: "First" }]);
     const store = createStore(workflow.initial);
     store.applyTransaction([replace("modelName", SEED_NAME, "One")], [], { node: ref("first") });
     // A change whose cascade removes what the first step wrote: its work is gone, so it is stale because of it.

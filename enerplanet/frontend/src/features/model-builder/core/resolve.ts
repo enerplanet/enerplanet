@@ -64,7 +64,7 @@ export function resolve({ flow, catalogue, end, registry, store }: ResolveInput)
     // A placement naming a module the registry does not declare says nothing about the store.
     if (module === undefined) continue;
 
-    if (!owesWork(store, node.id)) {
+    if (!owesWork(store, flow, registry, index)) {
       // Already done: its work is the store's, so what it makes is available to everything after it.
       addAll(available, module.produces);
       continue;
@@ -156,9 +156,51 @@ function portsPresent(data: Readonly<ModelData>): PortKey[] {
  * Read from the log, not from the current run: a placement whose commit is the oldest of several still has
  * every port it ever wrote to answer for (`writtenPortsOf` is cumulative over its commits).
  */
-function owesWork(store: Store, nodeId: string): boolean {
-  if (lastActionOf(store.log, nodeId) === undefined) return true;
-  return lostPorts(store, nodeId).length > 0;
+function owesWork(store: Store, flow: Flow, registry: ModuleRegistry, index: number): boolean {
+  const node = flow[index];
+  if (lastActionOf(store.log, node.id) === undefined) return true;
+
+  // A lost port that a LATER placement also makes is not owed: the later placement supersedes it, so this one is
+  // history rather than a gap to go back to. That is what keeps a second pass over the same ports — the variant
+  // block, which saves and re-runs against a new model — from rewinding the first pass.
+  return lostPorts(store, node.id).some((port) => !hasLaterProducer(flow, registry, index, port));
+}
+
+/**
+ * Whether a placement later in the flow also makes `port`.
+ *
+ * When it does, an earlier writer's loss of that port is superseded: the flow makes it again downstream. Two
+ * placements may write one port — the variant block deliberately does — and the later writer is the one that
+ * counts.
+ */
+export function hasLaterProducer(
+  flow: Flow,
+  registry: ModuleRegistry,
+  index: number,
+  port: PortKey,
+): boolean {
+  for (let later = index + 1; later < flow.length; later += 1) {
+    if (registry[flow[later].moduleId]?.produces.includes(port) === true) return true;
+  }
+  return false;
+}
+
+/**
+ * The ports available to the placement at `index`: the store's own, plus everything the placements BEFORE it
+ * make — run or not.
+ *
+ * Answering against the store alone is wrong in one direction: it calls a placement blocked when a step ahead of
+ * it is about to make the port it needs. The flow's order is the truth about what is available where, and it is
+ * what the resolver's walk already uses.
+ */
+export function availableAt(flow: Flow, registry: ModuleRegistry, store: Store, index: number): Set<PortKey> {
+  const available = new Set<PortKey>(portsPresent(store.data));
+
+  for (let before = 0; before < index; before += 1) {
+    addAll(available, registry[flow[before].moduleId]?.produces ?? []);
+  }
+
+  return available;
 }
 
 /**
