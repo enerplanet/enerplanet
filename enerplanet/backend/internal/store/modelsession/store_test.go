@@ -18,12 +18,16 @@ import (
 // Captured from the generated SQL rather than guessed: GORM puts the primary key LAST in the INSERT
 // column list and, because ModelID is not auto-increment, uses RETURNING — so this is a Query, not
 // an Exec.
-const saveSQL = `INSERT INTO "model_sessions" \("workflow_id","workflow_version","initial","projection","log","flow","fingerprint","created_at","updated_at","model_id"\) VALUES \(\$1,\$2,\$3,\$4,\$5,\$6,\$7,\$8,\$9,\$10\) ON CONFLICT \("model_id"\) DO UPDATE SET "workflow_id"="excluded"\."workflow_id","workflow_version"="excluded"\."workflow_version","initial"="excluded"\."initial","projection"="excluded"\."projection","log"="excluded"\."log","flow"="excluded"\."flow","fingerprint"="excluded"\."fingerprint","updated_at"="excluded"\."updated_at" RETURNING "model_id"`
+const saveSQL = `INSERT INTO "model_sessions" \("family_id","workflow_id","workflow_version","initial","projection","log","flow","fingerprint","lineage","created_at","updated_at","model_id"\) VALUES \(\$1,\$2,\$3,\$4,\$5,\$6,\$7,\$8,\$9,\$10,\$11,\$12\) ON CONFLICT \("model_id"\) DO UPDATE SET "family_id"="excluded"\."family_id","workflow_id"="excluded"\."workflow_id","workflow_version"="excluded"\."workflow_version","initial"="excluded"\."initial","projection"="excluded"\."projection","log"="excluded"\."log","flow"="excluded"\."flow","fingerprint"="excluded"\."fingerprint","lineage"="excluded"\."lineage","updated_at"="excluded"\."updated_at" RETURNING "model_id"`
+
+// The family key of the fixture's own model: an original belongs to its own family.
+var sampleFamilyID = uint(7)
 
 func sampleSession() *models.ModelSession {
 	now := time.Now()
 	return &models.ModelSession{
 		ModelID:         7,
+		FamilyID:        &sampleFamilyID,
 		WorkflowID:      "wf-core",
 		WorkflowVersion: 3,
 		Initial:         datatypes.JSON([]byte(`{}`)),
@@ -31,6 +35,7 @@ func sampleSession() *models.ModelSession {
 		Log:             datatypes.JSON([]byte(`[{"revision":1,"primary":[],"cascade":[]}]`)),
 		Flow:            datatypes.JSON([]byte(`[]`)),
 		Fingerprint:     "fp-abc",
+		Lineage:         datatypes.JSON([]byte(`{"forkedAt":null,"checkpoints":[]}`)),
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -43,19 +48,48 @@ func TestSaveUpsertsTheWholeArtefact(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery(saveSQL).
 		WithArgs(
-			row.WorkflowID, row.WorkflowVersion,
+			row.FamilyID, row.WorkflowID, row.WorkflowVersion,
 			// The JSONB columns and the timestamps are pinned by the SQL above (their presence in
 			// the column list is the decision worth asserting); their values are covered verbatim by
 			// the handler test, which is where the request shape is checked.
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			row.Fingerprint,
-			sqlmock.AnyArg(), sqlmock.AnyArg(), row.ModelID,
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), row.ModelID,
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"model_id"}).AddRow(row.ModelID))
 	mock.ExpectCommit()
 
 	if err := NewStore(db).Save(row); err != nil {
 		t.Fatalf("Save: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unmet expectations: %v", err)
+	}
+}
+
+// A family's sessions are read together, and NOTHING is filtered out: a session whose model was deleted still
+// holds the checkpoints that recorded it completing, and dropping those would lose the results being compared.
+func TestListFamilyReturnsEverySessionInTheFamily(t *testing.T) {
+	db, mock := testutil.NewMockDB(t)
+	stored := sampleSession()
+
+	mock.ExpectQuery(`SELECT \* FROM "model_sessions" WHERE family_id = \$1 ORDER BY model_id`).
+		WithArgs(uint(7)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"model_id", "family_id", "workflow_id", "workflow_version", "initial", "projection",
+			"log", "flow", "fingerprint", "lineage", "created_at", "updated_at",
+		}).AddRow(
+			stored.ModelID, stored.FamilyID, stored.WorkflowID, stored.WorkflowVersion, stored.Initial,
+			stored.Projection, stored.Log, stored.Flow, stored.Fingerprint, stored.Lineage,
+			stored.CreatedAt, stored.UpdatedAt,
+		))
+
+	rows, err := NewStore(db).ListFamily(7)
+	if err != nil {
+		t.Fatalf("ListFamily: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ModelID != 7 || string(rows[0].Lineage) != `{"forkedAt":null,"checkpoints":[]}` {
+		t.Errorf("unexpected family rows: %+v", rows)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("unmet expectations: %v", err)
@@ -89,11 +123,11 @@ func TestGetReadsTheStoredArtefact(t *testing.T) {
 	mock.ExpectQuery(`SELECT \* FROM "model_sessions" WHERE model_id = \$1`).
 		WithArgs(uint(7), 1).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"model_id", "workflow_id", "workflow_version", "initial", "projection", "log",
-			"flow", "fingerprint", "created_at", "updated_at",
+			"model_id", "family_id", "workflow_id", "workflow_version", "initial", "projection", "log",
+			"flow", "fingerprint", "lineage", "created_at", "updated_at",
 		}).AddRow(
-			stored.ModelID, stored.WorkflowID, stored.WorkflowVersion, stored.Initial,
-			stored.Projection, stored.Log, stored.Flow, stored.Fingerprint,
+			stored.ModelID, stored.FamilyID, stored.WorkflowID, stored.WorkflowVersion, stored.Initial,
+			stored.Projection, stored.Log, stored.Flow, stored.Fingerprint, stored.Lineage,
 			stored.CreatedAt, stored.UpdatedAt,
 		))
 

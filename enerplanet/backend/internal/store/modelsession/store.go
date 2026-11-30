@@ -59,6 +59,7 @@ func (s *Store) Save(row *models.ModelSession) error {
 	return s.db.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "model_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
+			"family_id",
 			"workflow_id",
 			"workflow_version",
 			"initial",
@@ -66,9 +67,22 @@ func (s *Store) Save(row *models.ModelSession) error {
 			"log",
 			"flow",
 			"fingerprint",
+			"lineage",
 			"updated_at",
 		}),
 	}).Create(row).Error
+}
+
+// ListFamily returns every session in a family, the ones whose model is gone included — the comparison
+// universe, and the reason the row outlives its model.
+//
+// Nothing is filtered out here. A session whose model was deleted still holds the checkpoints that recorded it
+// completing, and a comparison that quietly dropped those would lose exactly the results the family is being
+// compared over. Marking them missing belongs to the caller, which can see which model ids no longer exist.
+func (s *Store) ListFamily(familyID uint) ([]models.ModelSession, error) {
+	var rows []models.ModelSession
+	err := s.db.Where("family_id = ?", familyID).Order("model_id").Find(&rows).Error
+	return rows, err
 }
 
 // HasSession reports which of the given models carry a session — the light marker a list response
