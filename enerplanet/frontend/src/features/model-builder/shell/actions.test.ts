@@ -149,6 +149,8 @@ describe("a view writes nothing; a change invalidates by influence", () => {
           ...(reads === undefined ? [] : [{ port: reads, required: true }]),
           { port: writes },
         ],
+        // It writes `writes`; `reads` is only an input, so it is not part of what this module makes.
+        produces: [writes],
         affect: reads === undefined ? {} : { [reads]: [writes] },
         layout: [],
         run: () => undefined,

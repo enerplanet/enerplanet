@@ -4,7 +4,7 @@
  * contributes the ports its expansion produces.
  */
 
-import { declaredPorts, isHostModule, requiredPorts, type Module } from "../core/module";
+import { isHostModule, requiredPorts, type Module } from "../core/module";
 import type { FlowNode, ModuleRegistry } from "../core/flow";
 import type { PortKey } from "../core/ports";
 import type { BuilderModule } from "../shell/contract";
@@ -63,7 +63,8 @@ function collectProduced(
     }
     const module = byId.get(node.moduleId);
     if (module === undefined) continue;
-    for (const port of declaredPorts(module)) produced.add(port);
+    // `produces` is what the module makes. `params` would count every port it reads as produced by it.
+    for (const port of module.produces) produced.add(port);
   }
 }
 
@@ -90,7 +91,7 @@ export function unmetRequiredPorts(
         missing.push(port);
       }
     }
-    for (const port of declaredPorts(module)) available.add(port);
+    for (const port of module.produces) available.add(port);
   }
   return missing;
 }

@@ -39,6 +39,7 @@ import type { PortKey } from "./ports";
 const start = defineModule({
   id: "start",
   params: [{ port: "region" }],
+  produces: ["region"],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),
@@ -48,6 +49,7 @@ const start = defineModule({
 const draw = defineModule({
   id: "draw",
   params: [{ port: "region", required: true }, { port: "coordinates" }],
+  produces: ["region", "coordinates"],
   affect: { region: ["coordinates"] },
   layout: [],
   run: (ctx) => {
@@ -60,6 +62,7 @@ const draw = defineModule({
 const grid = defineModule({
   id: "grid",
   params: [{ port: "coordinates", required: true }, { port: "buildings" }, { port: "transformers" }],
+  produces: ["coordinates", "buildings", "transformers"],
   affect: { coordinates: ["buildings"] },
   layout: [],
   run: (ctx) => {

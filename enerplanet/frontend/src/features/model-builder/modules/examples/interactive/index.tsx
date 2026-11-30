@@ -78,6 +78,7 @@ const module = defineModule({
     { port: "resolution", required: true },
     { port: "coordinates" },
   ],
+  produces: ["modelName", "resolution", "coordinates"],
 
   // Declared influence: this module is not placed in a workflow and nothing reads another port, so `{}` is honest.
   affect: {},

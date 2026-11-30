@@ -37,7 +37,7 @@ const SEED: Flow = [{ id: "0-model-start", moduleId: "model-start" }];
 const noLookup: WorkflowLookup = () => undefined;
 
 function module(id: string): Module {
-  return { id, name: id, params: [], affect: {}, layout: ["sidebar"] };
+  return { id, name: id, params: [], produces: [], affect: {}, layout: ["sidebar"] };
 }
 
 /** The build the module-only fixtures run against: their modules, and only those. */

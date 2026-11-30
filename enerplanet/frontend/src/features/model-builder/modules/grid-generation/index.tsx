@@ -94,6 +94,7 @@ const module = defineModule({
     { port: "mvLines" },
     { port: "grids" },
   ],
+  produces: [...PRODUCED],
 
   // The broad invalidation, declared honestly: redrawing the area or moving region loses the whole grid.
   affect: {

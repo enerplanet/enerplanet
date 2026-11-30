@@ -16,6 +16,7 @@ const NEEDS_TRANSFORMERS: BuilderModule = {
   module: defineModule({
     id: "needs-transformers",
     params: [{ port: "transformers", required: true }],
+    produces: ["transformers"],
     affect: {},
     layout: [],
     run: () => undefined,

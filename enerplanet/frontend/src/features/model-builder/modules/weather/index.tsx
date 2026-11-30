@@ -93,6 +93,7 @@ const module = defineModule({
 
   // What it writes, plus what it reads and may invalidate. `fromDate` is required: it carries a recorded year.
   params: [{ port: "weatherSelection" }, { port: "fromDate", required: true }, { port: "buildingParams" }],
+  produces: ["weatherSelection"],
 
   // The direct edges only; invalidation is transitive. `fromDate` is named because a recorded year comes from the period.
   affect: { weatherSelection: ["buildingParams"], fromDate: ["weatherSelection"] },

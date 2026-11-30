@@ -161,6 +161,7 @@ describe("the rules the core enforces, demonstrated", () => {
     const undeclared = defineModule({
       id: "undeclared",
       params: [{ port: "modelName" }],
+      produces: ["modelName"],
       affect: {},
       layout: [],
       run: (ctx) => ctx.commit({ resolution: 42 }),
@@ -177,6 +178,7 @@ describe("the rules the core enforces, demonstrated", () => {
     const clobber = defineModule({
       id: "clobber",
       params: [{ port: "modelName" }],
+      produces: ["modelName"],
       affect: {},
       layout: [],
       run: (ctx) => ctx.commit({ modelName: "replaced without looking" }),
@@ -193,6 +195,7 @@ describe("the rules the core enforces, demonstrated", () => {
     const needs = defineModule({
       id: "needs",
       params: [{ port: "coordinates", required: true }, { port: "modelName" }],
+      produces: ["coordinates", "modelName"],
       affect: {},
       layout: [],
       run: () => undefined,
@@ -217,6 +220,7 @@ describe("the rules the core enforces, demonstrated", () => {
     const hollow = defineModule({
       id: "hollow-auto",
       params: [{ port: "modelName" }],
+      produces: ["modelName"],
       affect: {},
       layout: [],
       auto: true,

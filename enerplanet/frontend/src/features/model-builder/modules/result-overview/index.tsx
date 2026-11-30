@@ -53,6 +53,7 @@ const module = defineModule({
     { port: "modelId", required: true },
     { port: "memeRun", required: true },
   ],
+  produces: [],
 
   // It reads both ports and writes nothing, so nothing of its own can be invalidated.
   affect: {},

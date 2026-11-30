@@ -49,6 +49,7 @@ const module = defineModule({
 
   // `modelVariant` (required) supplies both sides, so it is the whole input and orders this node after `model-variant`.
   params: [{ port: "modelVariant", required: true }],
+  produces: [],
 
   // It reads the pair and writes nothing, so nothing of its own can be invalidated.
   affect: {},

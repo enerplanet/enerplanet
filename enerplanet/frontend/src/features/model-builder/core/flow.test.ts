@@ -44,6 +44,7 @@ const modelStart = defineModule({
     { port: RESOLUTION },
     { port: REGION },
   ],
+  produces: [MODEL_NAME, "fromDate", "toDate", RESOLUTION, REGION],
   affect: {},
   layout: ["sidebar"],
 });
@@ -51,6 +52,7 @@ const modelStart = defineModule({
 const areaDraw = defineModule({
   id: "area-draw",
   params: [{ port: REGION, required: true }, { port: COORDINATES }],
+  produces: [REGION, COORDINATES],
   affect: { region: [COORDINATES] },
   layout: ["map", "sidebar"],
 });
@@ -63,6 +65,7 @@ const gridGeneration = defineModule({
     { port: TRANSFORMERS },
     { port: LINES },
   ],
+  produces: [COORDINATES, BUILDINGS, TRANSFORMERS, LINES],
   affect: { coordinates: [BUILDINGS, TRANSFORMERS, LINES] },
   layout: [],
 });
@@ -74,6 +77,7 @@ const buildingDemand = defineModule({
     { port: WEATHER_SELECTION }, // optional — must never gate placement
     { port: BUILDING_PARAMS },
   ],
+  produces: [BUILDINGS, WEATHER_SELECTION, BUILDING_PARAMS],
   affect: { buildings: [BUILDING_PARAMS] },
   layout: [],
 });
@@ -87,6 +91,7 @@ const modelSave = defineModule({
     { port: BUILDING_PARAMS, required: true },
     { port: SAVE_RESULT },
   ],
+  produces: [MODEL_NAME, COORDINATES, BUILDINGS, BUILDING_PARAMS, SAVE_RESULT],
   affect: {},
   layout: ["sidebar"],
 });

@@ -185,6 +185,7 @@ const contract: Module = {
     { port: "buildingParams" },
     { port: "technologies" },
   ],
+  produces: ["buildings", "buildingParams", "technologies"],
   layout: ["map", "overlay", "sidebar", "bottom"],
   affect: {
     // A redrawn grid means the buildings the edits described are gone, so both outputs go with it.

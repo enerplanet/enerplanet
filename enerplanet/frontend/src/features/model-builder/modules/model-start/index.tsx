@@ -221,6 +221,7 @@ const module = defineModule({
     { port: "mode" },
     { port: "electricityPrices" },
   ],
+  produces: ["modelName", "fromDate", "toDate", "resolution", "region", "cookingCarrier", "mode", "electricityPrices"],
 
   // Nothing feeds this module, so nothing can invalidate its work.
   affect: {},

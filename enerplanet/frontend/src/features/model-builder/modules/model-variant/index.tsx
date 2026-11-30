@@ -37,6 +37,7 @@ const module = defineModule({
     { port: "modelId", required: true },
     { port: "modelVariant" },
   ],
+  produces: ["modelVariant", "modelId"],
 
   // The one edge: a different model is a different copy, so this record is invalidated with it.
   affect: { modelId: ["modelVariant"] },

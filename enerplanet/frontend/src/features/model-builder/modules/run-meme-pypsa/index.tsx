@@ -77,6 +77,7 @@ const module = defineModule({
     { port: "memeRun", required: true },
     { port: "memePypsaLeg" },
   ],
+  produces: ["memePypsaLeg"],
 
   // Two edges, both honest: a different saved model, or a different Calliope run, invalidates the leg.
   affect: { modelId: ["memePypsaLeg"], saveResult: ["memePypsaLeg"], memeRun: ["memePypsaLeg"] },

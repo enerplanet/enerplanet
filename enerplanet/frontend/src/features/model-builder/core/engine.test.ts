@@ -20,6 +20,7 @@ describe("one sealed transaction per action", () => {
     const module = defineModule({
       id: NODE_ID,
       params: [{ port: "coordinates", required: true }, { port: "buildings", required: true }, { port: "transformers" }],
+      produces: ["coordinates", "buildings", "transformers"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -48,6 +49,7 @@ describe("one sealed transaction per action", () => {
     const module = defineModule({
       id: "two-writes",
       params: [{ port: "buildings" }, { port: "transformers" }],
+      produces: ["buildings", "transformers"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -81,6 +83,7 @@ describe("undeclared port writes are rejected at the boundary", () => {
     const module = defineModule({
       id: MODULE_ID,
       params: [{ port: "buildings" }],
+      produces: ["buildings"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -110,6 +113,7 @@ describe("anti-clobber: you may only rewrite what you read", () => {
     const blind = defineModule({
       id: BLIND_ID,
       params: [{ port: "buildings" }],
+      produces: ["buildings"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -133,6 +137,7 @@ describe("anti-clobber: you may only rewrite what you read", () => {
     const editor = defineModule({
       id: "building-editor",
       params: [{ port: "buildings" }],
+      produces: ["buildings"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -154,6 +159,7 @@ describe("anti-clobber: you may only rewrite what you read", () => {
     const producer = defineModule({
       id: "transformer-producer",
       params: [{ port: "transformers" }],
+      produces: ["transformers"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -178,6 +184,7 @@ describe("seal granularity is a module declaration", () => {
       id,
       seal,
       params: [{ port: "modelName" }, { port: "resolution" }],
+      produces: ["modelName", "resolution"],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -233,6 +240,7 @@ describe("a write that carries nothing is refused", () => {
     return defineModule({
       id: NODE_ID,
       params: [{ port: "modelName" }, { port: "transformers" }, { port: "grids" }],
+      produces: ["modelName", "transformers", "grids"],
       affect: {},
       layout: [],
       run: (ctx) => ctx.commit(changes as never),
@@ -314,6 +322,7 @@ describe("a node runs only when its required ports exist in the store", () => {
     return defineModule({
       id: NODE_ID,
       params: [{ port: "region", required: true }, { port: "transformers" }],
+      produces: ["region", "transformers"],
       affect: {},
       layout: [],
       run: (ctx) => {

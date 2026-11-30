@@ -19,6 +19,7 @@ const REGION: PortKey = "region";
 const start = defineModule({
   id: "start",
   params: [{ port: REGION }],
+  produces: [REGION],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),

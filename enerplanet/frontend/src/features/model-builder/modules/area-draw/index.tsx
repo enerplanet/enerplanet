@@ -128,6 +128,7 @@ const module = defineModule({
 
   // An area is drawn inside a region, so the flow may not run this before one has been chosen.
   params: [{ port: "region", required: true }, { port: "coordinates" }],
+  produces: ["coordinates"],
 
   affect: {},
 

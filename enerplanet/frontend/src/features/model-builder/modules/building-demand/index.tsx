@@ -99,6 +99,7 @@ const module = defineModule({
     { port: "buildingParams" },
     { port: "weatherSelection" },
   ],
+  produces: ["buildingParams"],
 
   // Both edges are real: a new grid invalidates these params, and a different weather dataset moves the demand basis.
   affect: { buildings: ["buildingParams"], weatherSelection: ["buildingParams"] },

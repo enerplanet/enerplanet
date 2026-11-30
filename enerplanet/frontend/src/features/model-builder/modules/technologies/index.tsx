@@ -159,6 +159,7 @@ const module = defineModule({
     { port: "technologies" },
     { port: "advancedParams" },
   ],
+  produces: ["technologies", "advancedParams"],
 
   // Both edges are real: a new grid or transformer assignment means these technologies were chosen for a network that no longer exists.
   affect: { buildings: ["technologies"], buildingParams: ["technologies"] },

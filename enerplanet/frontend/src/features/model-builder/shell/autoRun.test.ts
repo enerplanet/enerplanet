@@ -27,6 +27,7 @@ const BUILDINGS_VALUE = { type: "FeatureCollection", features: [] } as GeoJSON.F
 const producer = defineModule({
   id: "producer",
   params: [{ port: COORDINATES }],
+  produces: [COORDINATES],
   affect: { coordinates: [BUILDINGS] },
   layout: [],
   run: (ctx) => {
@@ -39,6 +40,7 @@ const producer = defineModule({
 const autoModule = defineModule({
   id: "auto-node",
   params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }],
+  produces: [COORDINATES, BUILDINGS],
   affect: { coordinates: [BUILDINGS] },
   layout: [],
   // The module declares it is automatic — the rule these cases exist to pin.
@@ -53,6 +55,7 @@ const autoModule = defineModule({
 const afterwards = defineModule({
   id: "afterwards",
   params: [{ port: BUILDINGS, required: true }, { port: TECHNOLOGIES }],
+  produces: [BUILDINGS, TECHNOLOGIES],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ technologies: {} }),

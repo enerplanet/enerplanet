@@ -21,6 +21,7 @@ const SAVE_RESULT: PortKey = "saveResult";
 const start = defineModule({
   id: "start",
   params: [{ port: REGION }],
+  produces: [REGION],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),
@@ -30,6 +31,7 @@ const start = defineModule({
 const draw = defineModule({
   id: "draw",
   params: [{ port: REGION, required: true }, { port: COORDINATES }],
+  produces: [REGION, COORDINATES],
   affect: { region: [COORDINATES] },
   layout: [],
   run: (ctx) => {
@@ -42,6 +44,7 @@ const draw = defineModule({
 const grid = defineModule({
   id: "grid",
   params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }],
+  produces: [COORDINATES, BUILDINGS],
   affect: { coordinates: [BUILDINGS] },
   layout: [],
   run: (ctx) => {
@@ -54,6 +57,7 @@ const grid = defineModule({
 const save = defineModule({
   id: "save",
   params: [{ port: BUILDINGS, required: true }, { port: SAVE_RESULT }],
+  produces: [BUILDINGS, SAVE_RESULT],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ saveResult: { modelId: 1, created: true } }),
@@ -157,6 +161,7 @@ describe("the position is the frontier: the first placement that is not done", (
     const declaresMore = defineModule({
       id: DECLARES_MORE,
       params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }, { port: LINES }],
+      produces: [COORDINATES, BUILDINGS, LINES],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -192,6 +197,7 @@ describe("a placement is done only when the module's own gate is satisfied", () 
     return defineModule({
       id: PICKY,
       params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }],
+      produces: [COORDINATES, BUILDINGS],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -242,6 +248,7 @@ describe("a placement is done only when the module's own gate is satisfied", () 
     const idle = defineModule({
       id: IDLE,
       params: [{ port: BUILDINGS, required: true }],
+      produces: [BUILDINGS],
       affect: {},
       layout: [],
       run: () => undefined,

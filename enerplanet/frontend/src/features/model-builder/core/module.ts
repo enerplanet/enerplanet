@@ -67,6 +67,12 @@ export interface Module {
   name?: string;
   /** The module's whole store surface: what it may read and write. */
   params: readonly Param[];
+  /**
+   * The ports this module's `run()` writes — what it *makes*, as opposed to `params`, which is everything it
+   * may read or write. A chain's production is read from this, so a port a module merely reads is not counted
+   * as produced by it. An entry outside `params` is a contract violation, checked by `contractIssues`.
+   */
+  produces: readonly PortKey[];
   /** Declared influence: which outputs an input can invalidate. */
   affect: Partial<Record<PortKey, readonly PortKey[]>>;
   /** Where its Component mounts when the node is active. */

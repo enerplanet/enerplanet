@@ -42,6 +42,14 @@ export function contractIssues(entry: ModuleUnderTest): ContractIssue[] {
   // `affect` may only name ports the module declares.
   issues.push(...affectIssues(module, declared));
 
+  // A module cannot make a port outside its own surface — production is read from `produces`, so an entry
+  // here that `params` never lists would let the chain claim a port nothing may write.
+  for (const port of module.produces) {
+    if (!declared.has(port)) {
+      issues.push(`produces declares "${port}" that params never lists — a module cannot make a port it may not write`);
+    }
+  }
+
   // `auto` says the module runs itself, so it needs a `run()`; `overlay` is not required.
   if (module.auto === true && module.run === undefined) {
     issues.push("the module is declared auto but has no run() — an automatic step that does nothing");
