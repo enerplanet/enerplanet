@@ -3082,6 +3082,7 @@
       "regionNone": "elegir una región",
       "regionsLoading": "Cargando regiones…",
       "regionsUnavailable": "Las regiones no están disponibles ahora mismo.",
+      "region3d": "Datos urbanos 3D",
       "apply": "Aplicar",
       "rulesHint": "Este es el nodo de entrada: no requiere nada, y todo lo posterior lee lo que él siembra."
     },

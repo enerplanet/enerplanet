@@ -14,6 +14,8 @@ export interface RegionOption {
   label: string;
   /** `[west, south, east, north]` — enough to frame the region on the map. */
   bounds: [number, number, number, number];
+  /** True when City2TABULA holds 3D city data for the region — the picker marks these (the legacy's own 3D badge). */
+  has3d?: boolean;
 }
 
 /** What a host must provide for this module to offer regions. */

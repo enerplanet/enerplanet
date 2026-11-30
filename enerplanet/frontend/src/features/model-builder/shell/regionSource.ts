@@ -16,6 +16,8 @@ interface AvailableRegionEntry {
   state_code?: string;
   bbox: { west: number; south: number; east: number; north: number };
   region?: { name: string };
+  /** The backend's flag for City2TABULA 3D coverage; the picker marks a region that carries it. */
+  has_3d?: boolean;
 }
 
 /** Country first, then name — the grouping-and-sort the legacy's own picker follows. */
@@ -23,8 +25,13 @@ function byCountryThenName(a: RegionOption, b: RegionOption): number {
   return a.country.localeCompare(b.country) || a.label.localeCompare(b.label);
 }
 
-/** The backend's entry as the module's option: the code fields are the port's, the name is the label. */
-function toOption(entry: AvailableRegionEntry): RegionOption {
+/**
+ * The backend's entry as the module's option: the code fields are the port's, the name is the label.
+ * `has_3d` is carried through so the picker can mark the regions the legacy's own badge marks — the two
+ * lists share the endpoint, so the flag must not be dropped here or the marker can never appear.
+ * Exported so the mapping (and its `has_3d` → `has3d` rename) is testable without the service.
+ */
+export function toOption(entry: AvailableRegionEntry): RegionOption {
   const state = entry.state_code ?? "";
   return {
     country: entry.country_code,
@@ -32,6 +39,7 @@ function toOption(entry: AvailableRegionEntry): RegionOption {
     // A region with no name of its own falls back to its code rather than rendering an empty row.
     label: entry.region?.name ?? (state.length > 0 ? state : entry.country_code),
     bounds: [entry.bbox.west, entry.bbox.south, entry.bbox.east, entry.bbox.north],
+    ...(entry.has_3d === true ? { has3d: true } : {}),
   };
 }
 

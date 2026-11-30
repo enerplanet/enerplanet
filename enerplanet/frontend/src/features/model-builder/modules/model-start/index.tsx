@@ -425,7 +425,11 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
                 <option value="">{t("modelBuilder.model-start.regionNone")}</option>
                 {options.map((candidate) => (
                   <option key={regionKey(candidate)} value={regionKey(candidate)}>
-                    {candidate.label}
+                    {/* A native <option> can host no badge, so a region with 3D data carries the marker in its own
+                        label — the legacy's per-row "3D" pill, spelled out for a control that has no tooltip. */}
+                    {candidate.has3d
+                      ? `${candidate.label} · ${t("modelBuilder.model-start.region3d")}`
+                      : candidate.label}
                   </option>
                 ))}
               </select>
