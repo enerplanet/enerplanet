@@ -34,6 +34,13 @@ var adjustWorkflowDocument []byte
 //go:embed variant_workflow.json
 var variantWorkflowDocument []byte
 
+// The end flow: save the model, run it on Calliope and PyPSA, show the results — the tail every model
+// ends on. Marked isEnd (and isSubflow, since the builder appends it rather than offering it), and it
+// carries the variant block as a recommended follow-up.
+//
+//go:embed end_workflow.json
+var endWorkflowDocument []byte
+
 // Stores the seeded workflows, each idempotent by workflow_id: a second run refreshes the row rather
 // than duplicating it. The default flow is the one `is_default` row; the fragment is not a flow of its
 // own; the variant flow is offered by name.
@@ -41,6 +48,7 @@ func seedWorkflow(db *gorm.DB) {
 	upsertWorkflow(db, defaultWorkflowDocument, true)
 	upsertWorkflow(db, adjustWorkflowDocument, false)
 	upsertWorkflow(db, variantWorkflowDocument, false)
+	upsertWorkflow(db, endWorkflowDocument, false)
 }
 
 // upsertWorkflow stores one workflow document by its own id, refreshing the row on a second run rather
@@ -54,6 +62,7 @@ func upsertWorkflow(db *gorm.DB, document []byte, isDefault bool) {
 		Label       string `json:"label"`
 		Description string `json:"description"`
 		IsSubflow   bool   `json:"isSubflow"`
+		IsEnd       bool   `json:"isEnd"`
 	}
 	if err := json.Unmarshal(document, &fields); err != nil {
 		log.Printf("Failed to parse a seeded workflow: %v", err)
@@ -68,6 +77,7 @@ func upsertWorkflow(db *gorm.DB, document []byte, isDefault bool) {
 		Definition:  datatypes.JSON(document),
 		IsDefault:   isDefault,
 		IsSubflow:   fields.IsSubflow,
+		IsEnd:       fields.IsEnd,
 	}
 
 	var existing models.Workflow
@@ -88,6 +98,7 @@ func upsertWorkflow(db *gorm.DB, document []byte, isDefault bool) {
 		existing.Definition = row.Definition
 		existing.IsDefault = row.IsDefault
 		existing.IsSubflow = row.IsSubflow
+		existing.IsEnd = row.IsEnd
 		if err := db.Save(&existing).Error; err != nil {
 			log.Printf("Failed to update the workflow %s: %v", existing.WorkflowID, err)
 			return
