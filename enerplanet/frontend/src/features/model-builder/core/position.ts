@@ -8,10 +8,13 @@
  *
  * Staleness is the resolver's model, not a second one, and it is decided against the FLOW'S ORDER rather than
  * against the store alone: the store says what a placement wrote and what survives, and the flow says who else
- * makes it. A lost port that a LATER placement also makes is superseded rather than owed — the flow makes it
- * again downstream — and a required port counts as available when a step ahead of this one makes it. The lost
- * ports come through `lostPorts` and the availability through `availableAt`, the same two the resolver's own
- * walk uses, so the step list and `resolve()` cannot disagree about whether a placement is finished.
+ * makes it. All THREE inputs are read that way, which matters because they are what a placement's state is made
+ * of: a lost port a LATER placement also makes is superseded rather than owed; a required port counts as
+ * available when a step ahead of this one makes it; and an issue the module's own `validate` raises about a port
+ * a later placement re-makes is not this placement's to answer. The lost ports come through `lostPorts`, the
+ * availability through `availableAt`, and the issues are filtered by `hasLaterProducer` — the same three the
+ * resolver's own walk uses, so the step list and `resolve()` cannot disagree about whether a placement is
+ * finished.
  *
  * `index` is the frontier — the first placement that is not done — where the work resumes.
  */
@@ -77,8 +80,14 @@ export function positionReport(
       (port) => !hasLaterProducer(flow, registry, index, port),
     );
 
-    // The module's own verdict on the store — what makes "every node is done" mean the model is whole.
-    const issues = module?.validate?.({ store: store.data }) ?? [];
+    // The module's own verdict on the store — and it is filtered the same way as the other two inputs: an issue
+    // about a port a LATER placement re-makes is not this placement's to answer. `run-meme-calliope` reports
+    // "The model has not been run yet" when `memeRun` is gone, which is true and irrelevant when
+    // `run-calliope-variant` sits behind it and is about to make `memeRun` for the model that now exists.
+    const issues = (module?.validate?.({ store: store.data }) ?? []).filter(
+      // An issue naming no port cannot be attributed to a later placement, so it stands.
+      (issue) => issue.port === undefined || !hasLaterProducer(flow, registry, index, issue.port),
+    );
 
     // Running with nothing to write is a finished run; `written.length === 0` is not a reason to hold back.
     const state: DerivedState =

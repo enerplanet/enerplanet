@@ -417,4 +417,33 @@ describe("a second pass over the same port decides the first, not the store alon
     const { rerun } = resolve({ flow: twoPasses, catalogue: [], end: [], registry: local, store });
     expect(rerun.map((entry) => entry.id)).toEqual(["maker-variant"]);
   });
+
+  it("drops a module's OWN complaint about a port a later placement re-makes", async () => {
+    // A module whose verdict is about a port some later placement also makes — the shape every solver has:
+    // `run-meme-calliope` reports "the model has not been run yet" whenever `memeRun` is absent.
+    const picky = defineModule({
+      id: "picky",
+      params: [{ port: BUILDINGS }],
+      produces: [],
+      affect: {},
+      layout: [],
+      run: () => undefined,
+      validate: (ctx) =>
+        ctx.store.buildings === undefined ? [{ port: BUILDINGS, message: "Nothing built yet." }] : [],
+    });
+    const pickyLocal: ModuleRegistry = { ...local, picky };
+    const withPicky = [
+      { id: "picky", moduleId: "picky" },
+      { id: "maker-variant", moduleId: "maker" },
+    ];
+
+    const store = createStore(seed());
+    // It ran — a no-op run seals its own trace — and then the port it complains about was taken away.
+    store.applyTransaction([], [], { node: { id: "picky", moduleId: "picky" } });
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: store.data.buildings }]);
+
+    // Its own `validate` still says buildings are missing, but `maker-variant` behind it is about to make them.
+    expect(picky.validate?.({ store: store.data })).toHaveLength(1);
+    expect(nodeStates(withPicky, pickyLocal, store).picky).toBe("done");
+  });
 });

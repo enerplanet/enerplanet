@@ -7,21 +7,30 @@
  * must land on the variant block's first interactive step, NOT back on the base solvers, which would auto-run
  * the model again.
  *
- * The modules here carry the REAL contracts (params, required, produces, affect), copied from
- * `modules/<name>/index.tsx` at the time of writing. They are stubs only in `run` — the store, the invalidation
- * cascade and the placement order are the real ones, because those are what the bug is about. A contract that
- * drifts from the module is a test that stops describing the shipped flow, so `produces` is worth re-checking
- * whenever a module's outputs change.
+ * The modules carry the REAL contracts (params, required, produces, affect) and, for the three placements that
+ * went orange, the REAL verdicts — copied from `modules/<name>/index.tsx`. They are stubs only in `run`; the
+ * store, the invalidation cascade and the placement order are the real ones, because those are what the bug is
+ * about. The verdicts are IMPORTED rather than mirrored on purpose: this test passed the first time precisely
+ * because it stubbed `validate` to "no issues", and the module's own verdict is the third thing a placement's
+ * state is made of.
  */
 import { describe, expect, it } from "vitest";
-import type { Flow, ModuleRegistry } from "./flow";
-import { position, nodeStates } from "./position";
-import { resolve } from "./resolve";
-import { createStore, type Store } from "./store";
-import { createInvalidator } from "./invalidate";
-import { defineModule, type Module } from "./module";
-import type { PortKey } from "./ports";
-import { fc } from "./fixtures";
+import type { Flow, ModuleRegistry } from "../core/flow";
+import { position, nodeStates } from "../core/position";
+import { resolve } from "../core/resolve";
+import { createStore, type Store } from "../core/store";
+import { createInvalidator } from "../core/invalidate";
+import { defineModule, type Module } from "../core/module";
+import type { PortKey } from "../core/ports";
+import { fc } from "../core/fixtures";
+import { issuesFor as calliopeIssues } from "../modules/run-meme-calliope";
+import { issuesFor as pypsaIssues } from "../modules/run-meme-pypsa";
+import { issuesFor as overviewIssues } from "../modules/result-overview";
+
+/** The frame's own adapter: a module validates from the context, and its `issuesFor` reads the projection. */
+const CALLIOPE_VALIDATE: Module["validate"] = (ctx) => calliopeIssues(ctx.store);
+const PYPSA_VALIDATE: Module["validate"] = (ctx) => pypsaIssues(ctx.store);
+const OVERVIEW_VALIDATE: Module["validate"] = (ctx) => overviewIssues(ctx.store);
 
 /** The shipped order, exactly: `backend/cmd/seed/default_workflow.json`. */
 const PLACEMENTS: readonly [string, string][] = [
@@ -73,8 +82,22 @@ const PERSISTED: Module["affect"] = Object.fromEntries(
   ).map((port) => [port, ["saveResult"]]),
 );
 
-function stub(id: string, params: Module["params"], produces: PortKey[], affect: Module["affect"]): Module {
-  return defineModule({ id, params, produces, affect, layout: [], run: () => undefined, validate: () => [] });
+function stub(
+  id: string,
+  params: Module["params"],
+  produces: PortKey[],
+  affect: Module["affect"],
+  validate?: Module["validate"],
+): Module {
+  return defineModule({
+    id,
+    params,
+    produces,
+    affect,
+    layout: [],
+    run: () => undefined,
+    validate: validate ?? (() => []),
+  });
 }
 
 const REGISTRY: ModuleRegistry = Object.fromEntries(
@@ -161,6 +184,7 @@ const REGISTRY: ModuleRegistry = Object.fromEntries(
       [{ port: "modelId", required: true }, { port: "saveResult" }, { port: "memeRun" }],
       ["memeRun"],
       { modelId: ["memeRun"], saveResult: ["memeRun"] },
+      CALLIOPE_VALIDATE,
     ),
     stub(
       "run-meme-pypsa",
@@ -172,8 +196,15 @@ const REGISTRY: ModuleRegistry = Object.fromEntries(
       ],
       ["memePypsaLeg"],
       { modelId: ["memePypsaLeg"], saveResult: ["memePypsaLeg"], memeRun: ["memePypsaLeg"] },
+      PYPSA_VALIDATE,
     ),
-    stub("result-overview", [{ port: "modelId", required: true }, { port: "memeRun", required: true }], [], {}),
+    stub(
+      "result-overview",
+      [{ port: "modelId", required: true }, { port: "memeRun", required: true }],
+      [],
+      {},
+      OVERVIEW_VALIDATE,
+    ),
     stub(
       "model-variant",
       [{ port: "modelId", required: true }, { port: "modelVariant" }],
@@ -261,6 +292,12 @@ describe("the shipped flow, driven to the variant switch", () => {
     // passes' outputs are gone. The base pass must NOT owe them, because the variant block re-makes both.
     expect(store.data.memeRun).toBeUndefined();
     expect(store.data.memePypsaLeg).toBeUndefined();
+
+    // The solvers' OWN verdicts do complain about that — this is the orange the report was about. What has to
+    // ignore it is `positionReport`: the complaint is about a port the variant block is about to re-make.
+    expect(calliopeIssues(store.data)).toHaveLength(1);
+    expect(pypsaIssues(store.data).length).toBeGreaterThan(0);
+    expect(overviewIssues(store.data)).toHaveLength(1);
 
     const states = nodeStates(FLOW, REGISTRY, store);
     expect(states["model-save"]).toBe("done");
