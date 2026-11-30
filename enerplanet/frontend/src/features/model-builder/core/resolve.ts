@@ -144,7 +144,20 @@ function portsPresent(data: Readonly<ModelData>): PortKey[] {
  */
 function owesWork(store: Store, nodeId: string): boolean {
   if (lastActionOf(store.log, nodeId) === undefined) return true;
-  return writtenPortsOf(store.log, nodeId).some((port) => store.data[port as PortKey] === undefined);
+  return lostPorts(store, nodeId).length > 0;
+}
+
+/**
+ * Ports a placement wrote that are no longer in the store — the work it owes again.
+ *
+ * Exported so the step list reads the same rule rather than a second copy of it: a placement is stale exactly
+ * when this is non-empty, which is exactly what puts it in `rerun`. Two readings of "invalidated" is how the
+ * UI and the resolver would drift apart.
+ */
+export function lostPorts(store: Store, nodeId: string): PortKey[] {
+  return writtenPortsOf(store.log, nodeId).filter(
+    (port) => store.data[port as PortKey] === undefined,
+  ) as PortKey[];
 }
 
 function addAll(target: Set<PortKey>, ports: readonly PortKey[]): void {

@@ -1,10 +1,16 @@
 /**
  * Position — the transcript's derived state.
  *
- * The session holds no stored position: it is derived per placement from that placement's own
- * single commit. A placement is `done` when it has a commit whose work is still in the store, with
- * its inputs present and the module's gate satisfied; `stale` when that work was pruned or its
- * inputs went away; `pending` when it has no commit yet.
+ * The session holds no stored position: it is derived per placement from the placement's own commits and the
+ * store. A placement is `done` when it has a commit whose work is still in the store, with its inputs present
+ * and the module's gate satisfied; `stale` when that work was pruned or its inputs went away; `pending` when
+ * it has no commit yet.
+ *
+ * Staleness is the resolver's model, not a second one: "the store is missing a port this placement needs, or
+ * it no longer holds the work this placement did". The lost ports are read through `lostPorts` — the same
+ * function that puts a placement into the resolver's `rerun` — so the step list and `resolve()` cannot
+ * disagree about whether a placement is finished. Nothing here is invalidated by a LATER placement's commit:
+ * what a commit removed is read from the store, and the store belongs to this branch alone.
  *
  * `index` is the frontier — the first placement that is not done — where the work resumes.
  */
@@ -12,7 +18,8 @@
 import { nodeName, type Flow, type ModuleRegistry } from "./flow";
 import { requiredPorts, type Module } from "./module";
 import type { PortKey } from "./ports";
-import { lastActionOf, writtenPortsOf } from "./replay";
+import { lastActionOf } from "./replay";
+import { lostPorts } from "./resolve";
 import type { Store } from "./store";
 
 /** The three states derivable from history — the rest of `NodeState` is session or runtime. */
@@ -61,9 +68,8 @@ export function positionReport(
       };
     }
 
-    // The placement's own commit is the truth about what it wrote.
-    const written = writtenPortsOf(store.log, node.id) as PortKey[];
-    const pruned = written.filter((port) => store.data[port] === undefined);
+    // The placement's own commits are the truth about what it wrote, and the store about what survives.
+    const pruned = lostPorts(store, node.id);
 
     // The module's own verdict on the store — what makes "every node is done" mean the model is whole.
     const issues = module?.validate?.({ store: store.data }) ?? [];

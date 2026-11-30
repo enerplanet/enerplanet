@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { activeNode, nodeStates, position, positionReport } from "./position";
+import { resolve } from "./resolve";
 import { placementId, transcript, type ModuleRegistry } from "./flow";
 import { createEngine } from "./engine";
 import { createStore } from "./store";
@@ -285,5 +286,65 @@ describe("the transcript grows by appends, and every placement keys its own stat
     expect(states["grid"]).toBe("done"); // the earlier occurrence is untouched
     expect(states["4-grid"]).toBe("done"); // the successor, from its own commit
     expect(position(full, registry, store).complete).toBe(true);
+  });
+});
+
+
+describe("the step list and the resolver agree about what is finished", () => {
+  it("reads work that was pruned as owed, in both models", async () => {
+    const store = createStore(seed());
+    await runAll(store);
+
+    // A prune of grid's output, carrying no node — it is not grid's work, so it adds no commit to grid.
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: GRID_BUILDINGS }]);
+
+    const states = nodeStates(FLOW, registry, store);
+    const { rerun, unresolved, broad } = resolve({
+      flow: FLOW,
+      catalogue: [],
+      end: [],
+      registry,
+      store,
+    });
+
+    // grid lost the work it did, so it owes it again.
+    expect(states.grid).toBe("stale");
+    expect(rerun.map((entry) => entry.id)).toEqual(["grid"]);
+    // Nothing can re-run it but the flow itself, and that is enough: there is nothing to append.
+    expect(unresolved).toEqual([]);
+    // One placement is the ordinary "something went stale" case, not a broad change.
+    expect(broad).toBe(false);
+    expect(states.start).toBe("done");
+    expect(states.draw).toBe("done");
+  });
+
+  it("parts from the step list exactly where an input is missing but about to be remade", async () => {
+    const store = createStore(seed());
+    await runAll(store);
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: GRID_BUILDINGS }]);
+
+    const states = nodeStates(FLOW, registry, store);
+    const { rerun } = resolve({ flow: FLOW, catalogue: [], end: [], registry, store });
+
+    // `save` ran and its own output is untouched, so the resolver does not owe it — grid's re-run puts
+    // `buildings` back before save matters. The step list, reading the store as it stands, flags it.
+    // Both are defensible; which one the user should see is a decision, not an accident.
+    expect(rerun.map((entry) => entry.id)).toEqual(["grid"]);
+    expect(states.save).toBe("stale");
+  });
+
+  it("leaves a placement it can never run to the shell, rather than pretending to run it", () => {
+    // A store with no `buildings`, and a flow with nothing that makes it.
+    const store = createStore(seed());
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: fc() }]);
+    const onlySave = [{ id: "save", moduleId: "save" }];
+
+    const { rerun, unresolved } = resolve({ flow: onlySave, catalogue: [], end: [], registry, store });
+
+    expect(rerun).toEqual([]);
+    expect(unresolved).toEqual([BUILDINGS]);
+    // The step list still shows the work as owed; `unresolved` is what tells the shell that it cannot be done
+    // where the flow stands, and that something has to be appended first.
+    expect(nodeStates(onlySave, registry, store).save).toBe("pending");
   });
 });
