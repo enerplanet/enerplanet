@@ -3078,7 +3078,6 @@
       "regionsLoading": "Regionen werden geladen…",
       "regionsUnavailable": "Regionen sind derzeit nicht verfügbar.",
       "region3d": "3D-Stadtdaten",
-      "apply": "Übernehmen",
       "rulesHint": "Dies ist der Einstiegsknoten: Er benötigt nichts, und alles Nachgelagerte liest, was er anlegt."
     },
     "save": {

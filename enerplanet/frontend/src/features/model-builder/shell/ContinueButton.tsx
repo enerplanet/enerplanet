@@ -6,17 +6,18 @@
  * keeps the gestures that are its own (picking a region, a period, a technology), and the frame offers the step's
  * forward action at the foot of the module column.
  *
- * It is NOT given a ready/false flag by the module. Readiness is `runGate`'s answer — the same rule the walker
- * runs on — derived from the placement, the store and the module's own verdict. A flag a module has to remember to
- * set is a second source of truth that goes stale the moment the store moves, and a reloaded session has no module
- * instance that ever set it.
+ * Readiness is `continueGate`'s answer, and it comes from the MODULE. That is not a flag it has to remember to
+ * unset: it publishes its answer on the readiness channel (`core/readiness.ts`) from an effect keyed on the values
+ * the answer depends on, so it cannot go stale, and a module that publishes nothing keeps the behaviour it had —
+ * judged by the placement's own state, the log and the store. The store alone can never answer this: it holds
+ * nothing until the press, so a gate over it would leave the button disabled on the very step that waits for it.
  */
 
 import type React from "react";
 import { useTranslation } from "@spatialhub/i18n";
 
 export interface ContinueButtonProps {
-  /** Whether the step may be run now — `runGate`'s answer for the placement on screen. */
+  /** Whether the step may be run now — `continueGate`'s answer for the placement on screen. */
   ready: boolean;
   /** What it waits for when it may not, in the module's own words. */
   waiting?: string;

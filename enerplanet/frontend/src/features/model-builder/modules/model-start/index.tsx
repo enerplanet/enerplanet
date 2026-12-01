@@ -7,20 +7,27 @@
 
 import { useEffect, useState } from "react";
 import {
+  clearContinueReady,
   defineModule,
+  setContinueReady,
   type BuilderModule,
   type ModelData,
   type ModuleCtx,
   type ModuleViewProps,
-  type RegionRef,
   type ValidationIssue,
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
-import { optionFor, optionsFor, regionKey, useRegions, type RegionOption } from "./regions";
+import { hold, takeDraft, useDraft } from "./draft";
+import { optionFor, optionsFor, regionKey, useRegions } from "./regions";
 
 /** The module's region slot, re-exported so a host installs a source through the module's entry point. */
 export { setRegionSource } from "./regions";
 export type { RegionOption, RegionSource } from "./regions";
+
+// The values a gesture collects live in `draft.ts`, outside React, and `run` reads them there: the frame's continue
+// is what calls `run`, and it knows nothing about this component's state. Re-exported so the module's entry point
+// stays the one place a caller reaches its collected values through.
+export { hold } from "./draft";
 
 /** The model's resolution in minutes — fixed at 60; any other value is replaced on save. */
 const RESOLUTION = 60;
@@ -150,26 +157,6 @@ function boundsGeometry(bounds: [number, number, number, number]): {
   };
 }
 
-/** The module's own model: values its regions have collected, keyed by the node they were collected for. */
-const held: { nodeId: string | null; values: Partial<ModelData> } = { nodeId: null, values: {} };
-
-/** Hold values for `nodeId`, dropping anything held for a different node; the only way a region hands values to `run()`. */
-export function hold(nodeId: string, values: Partial<ModelData> = {}): void {
-  if (held.nodeId !== nodeId) {
-    held.values = {};
-    held.nodeId = nodeId;
-  }
-  Object.assign(held.values, values);
-}
-
-/** Take what is held and leave nothing behind: a hold describes one gesture, not a pending state. */
-function takeHeld(): Partial<ModelData> {
-  const values = held.values;
-  held.values = {};
-  held.nodeId = null;
-  return values;
-}
-
 /** What is missing, or wrong, for a model to start. */
 export function issuesFor(projection: Readonly<ModelData>): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -232,7 +219,7 @@ const module = defineModule({
   layout: ["sidebar", "map"],
 
   run: (ctx) => {
-    const collected = takeHeld();
+    const collected = takeDraft();
     const proposed: Partial<ModelData> = {};
 
     // Read before you write, and commit only what changes; proposing nothing still seals a zero-diff run.
@@ -271,37 +258,36 @@ const module = defineModule({
   validate: (ctx: ModuleCtx) => issuesFor(ctx.store),
 });
 
-/** What the form is showing now: the typed values laid over the store's. */
-function onScreen(
-  data: Readonly<ModelData>,
-  typedName: string | null,
-  typedRegion: string | null,
-  regions: readonly RegionOption[],
-): Readonly<ModelData> {
-  const chosen = regions.find((candidate) => regionKey(candidate) === typedRegion);
-  return {
-    ...data,
-    ...(typedName === null ? {} : { modelName: typedName }),
-    ...(chosen === undefined ? {} : { region: { country: chosen.country, state: chosen.state } }),
-  };
-}
-
-const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }) => {
+const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => {
   const { t, i18n } = useTranslation();
-  // What the user has collected since the last commit. Local on purpose: it is not state worth keeping.
-  const [typedName, setTypedName] = useState<string | null>(null);
+  // What the form has collected and the flow has not committed. In `draft.ts` rather than here, because the frame's
+  // continue is what calls `run`: a collected value that only lived in this component could never be committed.
+  const collected = useDraft();
+  // The region is a local pending value for the select's display only — what commits is the draft, like the name.
   const [typedRegion, setTypedRegion] = useState<string | null>(null);
 
   const { regions, loading, failed } = useRegions();
   const selected = optionFor(regions, data.region);
 
   // The frame can move the session to another node mid-edit. Nothing collected on one node may reach another,
-  // so a node change drops the held values and clears what was collected locally.
+  // so a node change drops the draft and clears what was collected locally.
   useEffect(() => {
-    hold(nodeId, {});
-    setTypedName(null);
+    hold(nodeId);
     setTypedRegion(null);
   }, [nodeId]);
+
+  // What the form shows now — the draft laid over the store — and whether a Continue would have everything to
+  // commit. The frame's button reads that answer off the readiness channel: only the module can judge it, because
+  // the store stays empty until the press.
+  const pending: Readonly<ModelData> = { ...data, ...collected };
+  const waiting = issuesFor(pending)[0]?.message;
+  const ready = waiting === undefined;
+
+  useEffect(() => {
+    if (region !== "sidebar") return undefined;
+    setContinueReady(nodeId, ready ? { ready: true } : { ready: false, ...(waiting === undefined ? {} : { waiting }) });
+    return () => clearContinueReady(nodeId);
+  }, [region, nodeId, ready, waiting]);
 
   // The map follows the region the model holds — an effect on the stored region, so apply, load and undo all frame it.
   useEffect(() => {
@@ -335,70 +321,50 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
   // ── map: framing the chosen region and the availability overlay are the whole work (above); nothing renders.
   if (region === "map") return null;
 
-  // ── sidebar: the form. One gesture, one commit.
+  // ── sidebar: the form. Every gesture COLLECTS into the draft and commits nothing; the frame's continue is the
+  // step's one commit, which is what makes the readiness channel's answer meaningful.
 
-  // The quarters the stored dates cover — derived from the store, not kept locally.
-  const committed = quartersIn(data.fromDate, data.toDate);
+  // The quarters the form shows — derived from what is on screen, so an uncommitted pick highlights as it should.
+  const committed = quartersIn(pending.fromDate, pending.toDate);
 
-  // Whether the stored dates are the test span.
-  const testChosen = isTestPeriod(data.fromDate, data.toDate);
+  // Whether the form is showing the test span.
+  const testChosen = isTestPeriod(pending.fromDate, pending.toDate);
 
   // What the preview says: the test span names itself, a period shows its months, unset shows nothing.
-  const periodText = isTestPeriod(data.fromDate, data.toDate)
+  const periodText = isTestPeriod(pending.fromDate, pending.toDate)
     ? t("modelBuilder.model-start.period.test")
-    : periodPreview(data.fromDate, data.toDate, i18n.language);
+    : periodPreview(pending.fromDate, pending.toDate, i18n.language);
 
   // The buttons a range spans, by table index; an unset period selects none. A single quarter spans one.
   const rangeStart = committed === undefined ? -1 : PERIOD_PARTS.findIndex((part) => part.key === committed.start);
   const rangeEnd = committed === undefined ? -1 : PERIOD_PARTS.findIndex((part) => part.key === committed.end);
 
-  const apply = (): void => {
-    const chosen = regions.find((candidate) => regionKey(candidate) === typedRegion);
-    hold(nodeId, {
-      ...(typedName === null ? {} : { modelName: typedName }),
-      ...(chosen === undefined
-        ? {}
-        : { region: { country: chosen.country, state: chosen.state } satisfies RegionRef }),
-    });
-
-    void run().finally(() => {
-      // The store's values take over again; the `map` region frames on its own when the commit moves the region.
-      setTypedName(null);
-      setTypedRegion(null);
-    });
-  };
-
-  /** Choosing a region commits it at once, rather than waiting for Apply. */
+  /** Choosing a region collects it in the draft — as the name is collected. The frame's continue commits it. */
   const chooseRegion = (key: string): void => {
     const chosen = regions.find((candidate) => regionKey(candidate) === key);
     setTypedRegion(key);
-    // The empty option is "nothing chosen" — it clears the pending value and commits nothing, because a model
-    // must be drawn in some region.
-    hold(nodeId, chosen === undefined ? {} : { region: { country: chosen.country, state: chosen.state } });
-    void run().finally(() => setTypedRegion(null));
+    // The empty option is "nothing chosen": it drops the collected region and collects nothing, because a model
+    // must be drawn in some region. The store's own region is the continue's to change, never this control's.
+    hold(nodeId, {
+      region: chosen === undefined ? undefined : { country: chosen.country, state: chosen.state },
+    });
   };
 
-  /** Picking a period also commits at once: the click is turned into a range by `nextRange`. */
+  /** Picking a period collects it too: the click is turned into a range by `nextRange`. */
   const choosePeriod = (key: PeriodKey): void => {
     const next = nextRange(committed, key);
     const dates = periodDates(next.start, next.end);
     if (dates !== undefined) hold(nodeId, dates);
-    void run();
   };
 
-  /** The test span commits like a period: one gesture, one commit. */
+  /** The test span collects like a period. */
   const chooseTestPeriod = (): void => {
     hold(nodeId, { ...TEST_PERIOD });
-    void run();
   };
 
   // The options to offer: the loaded list plus the stored region when it has left the list.
   const stored = data.region;
   const options = optionsFor(regions, stored);
-
-  /** The form as it stands, and whether Apply has anything to work with (readiness from the module's own gate). */
-  const pending = onScreen(data, typedName, typedRegion, regions);
-  const ready = issuesFor(pending).length === 0;
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto">
@@ -415,8 +381,8 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
         </label>
         <input
           id="model-start-name"
-          value={typedName ?? String(data.modelName ?? "")}
-          onChange={(event) => setTypedName(event.target.value)}
+          value={String(pending.modelName ?? "")}
+          onChange={(event) => hold(nodeId, { modelName: event.target.value })}
           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
         />
       </div>
@@ -506,20 +472,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
           </>
         )}
       </div>
-
-      <button
-        type="button"
-        onClick={apply}
-        disabled={!ready}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {t("modelBuilder.model-start.apply")}
-      </button>
-
-      {/* A disabled button says what it waits for; the gate's own first message. */}
-      {ready ? null : (
-        <p className="shrink-0 text-xs text-muted-foreground">{issuesFor(pending)[0]?.message}</p>
-      )}
 
       <p className="shrink-0 border-t border-border pt-3 text-xs text-muted-foreground">
         {t("modelBuilder.model-start.rulesHint")}
