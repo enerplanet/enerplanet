@@ -38,12 +38,25 @@ export function transcript(placed: Flow, log: readonly Transaction[]): Flow {
   const seen = new Set(placed.map((node) => node.id));
   const appended: FlowNode[] = [];
 
+  // A re-run's committed node carries only its id and module id — enough to walk, not enough to READ. Its name is
+  // the placement it re-runs, so the placement it mirrors supplies what the log does not: the label the step list
+  // shows, and whether the step is skippable. Without this the appended node falls back to its raw module id and
+  // a re-run of "Run model (Calliope)" reads as `run-meme-calliope`.
+  const named = new Map(placed.map((node) => [nodeName(node), node]));
+
   for (const commit of log) {
     const node = commit.node;
     if (node === undefined) continue;
     if (seen.has(node.id)) continue;
     seen.add(node.id);
-    appended.push({ id: node.id, moduleId: node.moduleId });
+
+    const source = named.get(nodeName(node));
+    appended.push({
+      id: node.id,
+      moduleId: node.moduleId,
+      ...(source?.label === undefined ? {} : { label: source.label }),
+      ...(source?.skippable === undefined ? {} : { skippable: source.skippable }),
+    });
   }
 
   return [...placed, ...appended];
