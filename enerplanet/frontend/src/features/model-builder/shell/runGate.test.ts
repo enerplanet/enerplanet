@@ -1,17 +1,19 @@
 /**
- * The frame's run gate — the one rule the walker and the continue button share.
+ * The two run gates, side by side — because "may I run this?" and "is this ready to leave?" are different
+ * questions, and only one of them is the button's.
  *
- * A step may run when nothing objects: not the store (a required input absent), and not the module's own verdict
- * (a port it needs from someone else that is not ready yet). The subtlety the last case pins is the direction that
- * must NOT be read as a wait: a module complaining about a port it makes itself is the reason to RUN it, and
- * gating that would deadlock the one node that can clear the complaint.
+ * The case that pins the difference is `starter`: it complains about the port it makes ITSELF. The walker must
+ * read that as "run me" (a wait there would deadlock the one node that clears it — `run-meme-calliope` with a
+ * missing `memeRun`), and the frame's continue must read it as "not ready to leave" — which is what the button
+ * each module used to render did, staying disabled on an unnamed `model-start`. One shared rule made the button
+ * enabled on every step whose work had not been made yet.
  */
 import { describe, expect, it } from "vitest";
 import type { Flow, ModuleRegistry } from "../core/flow";
 import { defineModule } from "../core/module";
 import type { MemeRun, PortKey } from "../core/ports";
-import { createStore } from "../core/store";
-import { runGate } from "./runGate";
+import { createStore, type Store } from "../core/store";
+import { continueGate, mayRun } from "./runGate";
 
 const AREA: PortKey = "coordinates";
 const BUILDINGS: PortKey = "buildings";
@@ -65,51 +67,68 @@ const starter = defineModule({
     ctx.store.memeRun === undefined ? [{ port: MEME_RUN, message: "Not made yet." }] : [],
 });
 
-function gateFor(module: keyof typeof REGISTRY, store = createStore({})) {
-  const flow: Flow = [{ id: "one", moduleId: module }];
-  return { flow, store, gate: runGate(flow, REGISTRY, store, 0) };
-}
-
 const REGISTRY: ModuleRegistry = { drawer, consumer, leg, starter };
 
-describe("the frame's run gate", () => {
+function flowFor(moduleId: keyof typeof REGISTRY): Flow {
+  return [{ id: "one", moduleId }];
+}
+
+function storeWith(run?: MemeRun): Store {
+  return createStore(run === undefined ? {} : { memeRun: run });
+}
+
+describe("the walker's gate (mayRun)", () => {
   it("lets a step run when nothing objects", () => {
-    const { gate } = gateFor("drawer");
-
-    expect(gate).toEqual({ ready: true });
+    expect(mayRun(flowFor("drawer"), REGISTRY, storeWith(), 0)).toBe(true);
   });
 
-  it("waits, without words of its own, when a required input is missing from the store", () => {
-    const { gate } = gateFor("consumer");
-
-    // The store is the one objecting, and it has no sentence for it; the frame supplies the generic one.
-    expect(gate).toEqual({ ready: false });
+  it("holds back a step whose required input is absent", () => {
+    expect(mayRun(flowFor("consumer"), REGISTRY, storeWith(), 0)).toBe(false);
   });
 
-  it("waits in the module's own words when it is missing someone else's work", () => {
-    const { gate } = gateFor("leg");
-
-    expect(gate.ready).toBe(false);
-    expect(gate.waiting).toBe("The run has not completed yet.");
+  it("holds back a step waiting on someone else's work", () => {
+    expect(mayRun(flowFor("leg"), REGISTRY, storeWith(), 0)).toBe(false);
   });
 
   it("lets the step that MAKES the missing thing run — a wait there would deadlock it", () => {
-    const { gate } = gateFor("starter");
+    // `starter` complains about `memeRun` and `memeRun` is absent — but it is the module's OWN port, so running it
+    // is exactly what clears the complaint.
+    expect(mayRun(flowFor("starter"), REGISTRY, storeWith(), 0)).toBe(true);
+  });
+});
 
-    // `starter` complains about `memeRun` and `memeRun` is absent — but it is the module's OWN port, so the run
-    // is exactly what clears it. Only a complaint about someone else's port is a wait.
-    expect(gate).toEqual({ ready: true });
+describe("the frame's continue gate (continueGate)", () => {
+  it("is ready when the module's verdict is clean", () => {
+    expect(continueGate(flowFor("drawer"), REGISTRY, storeWith(), 0)).toEqual({ ready: true });
+  });
 
-    // Once it has made the port, its own verdict is quiet and the run of it is still allowed (a re-run).
-    const store = createStore({ memeRun: { framework: "calliope", status: "completed" } as MemeRun });
-    expect(runGate([{ id: "one", moduleId: "starter" }], REGISTRY, store, 0)).toEqual({ ready: true });
+  it("holds a step that is not ready to LEAVE while its own work is still missing", () => {
+    // The very store `mayRun` says yes to above: the walker may run it, but the flow may not move on yet.
+    expect(continueGate(flowFor("starter"), REGISTRY, storeWith(), 0)).toEqual({
+      ready: false,
+      waiting: "Not made yet.",
+    });
+
+    // Once it has made the port its verdict is quiet, and the step is ready to leave.
+    const made = storeWith({ framework: "calliope", status: "completed" });
+    expect(continueGate(flowFor("starter"), REGISTRY, made, 0)).toEqual({ ready: true });
+  });
+
+  it("holds a step waiting on someone else's work, in the module's own words", () => {
+    expect(continueGate(flowFor("leg"), REGISTRY, storeWith(), 0)).toEqual({
+      ready: false,
+      waiting: "The run has not completed yet.",
+    });
+  });
+
+  it("holds a step whose required input is absent, with no words of its own to give", () => {
+    // The store is what objects and it has no sentence; the frame supplies the generic line for this case.
+    expect(continueGate(flowFor("consumer"), REGISTRY, storeWith(), 0)).toEqual({ ready: false });
   });
 
   it("gates nothing that is not a placement", () => {
-    const store = createStore({});
-
-    // A module previewed in test mode has no index in the flow: there is nothing to gate, and no button either.
-    expect(runGate([], REGISTRY, store, -1)).toEqual({ ready: true });
-    expect(runGate([], REGISTRY, store, 7)).toEqual({ ready: true });
+    // A module previewed in test mode has no index in the flow: the frame renders no button, so nothing is gated.
+    expect(continueGate([], REGISTRY, storeWith(), -1)).toEqual({ ready: true });
+    expect(mayRun([], REGISTRY, storeWith(), 7)).toBe(true);
   });
 });

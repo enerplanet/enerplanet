@@ -29,7 +29,7 @@ import { installResultOverviewGateway } from "./resultOverviewGateway";
 import { installModelVariantGateway } from "./modelVariantGateway";
 import { installCompareVariantGateway } from "./compareVariantGateway";
 import { ContinueButton } from "./ContinueButton";
-import { runGate } from "./runGate";
+import { continueGate } from "./runGate";
 import { setCatalogueSource } from "../modules/technologies";
 import { areaGeometry } from "../modules/area-draw";
 import { pylovoGridEngine } from "./gridEngine";
@@ -607,10 +607,12 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         };
 
   // One props object per render: `map` and `overlay` are present only when the module declared that region.
-  // The frame's continue reads the gate the walker reads — the placement on screen, so a step previewed in test
-  // mode (not a placement at all) gets no button.
+  // The frame's continue reads `continueGate` — the module's own verdict taken WHOLE, which is what the button
+  // each module used to render checked. (The walker's `mayRun` reads it differently on purpose: to the walker a
+  // missing output is the reason to run.) A step previewed in test mode is not a placement, so it gets no gate.
   const sidebarIndex = flow.findIndex((node) => node.id === view.labelId);
-  const sidebarGate = sidebarIndex < 0 ? undefined : runGate(flow, workflow.registry, session.store, sidebarIndex);
+  const sidebarGate =
+    sidebarIndex < 0 ? undefined : continueGate(flow, workflow.registry, session.store, sidebarIndex);
 
   const viewProps = (region: Region): ModuleViewProps => ({
     nodeId: view.labelId,

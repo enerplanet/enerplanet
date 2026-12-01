@@ -1,46 +1,85 @@
 /**
- * Whether the frame may run a placement now — one rule, read by the walker and by the frame's continue button.
+ * The two run gates — deliberately two rules, because the walker and the frame's continue ask different questions.
  *
- * A placement's state has three inputs (the log, the store, and the module's own verdict), and a step is runnable
- * only when none of them objects. The walker used to check two of them inline and the button would have needed
- * the same two, so the rule lives here once: `autoRunFor` reads it to decide whether an auto node runs itself,
- * and the frame's continue reads it to decide whether it may be pressed and, when it may not, what to say.
+ * A placement's state has three inputs: the log, the store, and the module's own verdict. Both gates read the
+ * first two the same way, and they part company on the third:
+ *
+ * - **`mayRun` asks "may I run this now?"** — for the walker. A complaint about a port the module DOES produce
+ *   ("I have not made my thing yet") is the reason to RUN it, so it is not a wait: reading it as one would
+ *   deadlock the very node that clears it, which is what `run-meme-calliope` does with a missing `memeRun`.
+ *
+ * - **`continueGate` asks "is this step finished, so the flow may go on?"** — for the frame's continue button.
+ *   Here the module's verdict is taken whole, the way the button each module used to render took it
+ *   (`disabled={!ready}`): a step is not ready to LEAVE while it still has anything to say. That is what makes
+ *   the button disabled on an unnamed `model-start` and enabled on a `compare-variant` whose verdict is clean.
+ *
+ * Sharing one rule between them looked like de-duplication and was a bug: the button stayed enabled on every step
+ * whose work had not been made yet, because to the walker that is precisely "run me".
  */
 
 import type { Flow, ModuleRegistry } from "../core/flow";
+import type { ValidationIssue } from "../core/module";
 import { positionReport } from "../core/position";
 import type { Store } from "../core/store";
 
 export interface RunGate {
-  /** Whether the frame may run this placement now. */
+  /** Whether the frame's continue may take the flow past this step. */
   ready: boolean;
-  /** What it is waiting for when it may not — the module's own words, when it has any to give. */
+  /** What it waits for when it may not — the module's own words, when it has any to give. */
   waiting?: string;
 }
 
-/**
- * The gate for the placement at `index` in `flow`, or `{ ready: true }` when there is no such placement (a module
- * previewed in test mode is not a placement at all).
- */
-export function runGate(flow: Flow, registry: ModuleRegistry, store: Store, index: number): RunGate {
+/** The module's whole verdict for a placement, or nothing when there is no such placement or module. */
+function verdictOf(
+  flow: Flow,
+  registry: ModuleRegistry,
+  store: Store,
+  index: number,
+): readonly ValidationIssue[] {
+  const node = flow[index];
+  const module = node === undefined ? undefined : registry[node.moduleId];
+  return module?.validate?.({ store: store.data }) ?? [];
+}
+
+/** Whether a required input is absent at this position — the store's own objection, which has no sentence. */
+function blockedAt(flow: Flow, registry: ModuleRegistry, store: Store, index: number): boolean {
   const report = positionReport(flow, registry, store)[index];
-  // A required port can only ever be an ABSENT one; the module's verdict is what speaks for a port that is
-  // present and not ready. Either way it waits rather than erroring.
-  if (report !== undefined && report.blocked.length > 0) {
-    return { ready: false };
-  }
+  return report !== undefined && report.blocked.length > 0;
+}
+
+/**
+ * Whether the WALKER may run the placement at `index` now.
+ *
+ * Absent required inputs and a complaint about someone else's port hold it back; a complaint about its OWN port
+ * does not, because making that port is what running it is for.
+ */
+export function mayRun(flow: Flow, registry: ModuleRegistry, store: Store, index: number): boolean {
+  if (blockedAt(flow, registry, store, index)) return false;
 
   const node = flow[index];
   const module = node === undefined ? undefined : registry[node.moduleId];
-  if (module === undefined) return { ready: true };
+  if (module === undefined) return true;
 
-  // A complaint about a port this module does NOT produce is "not yet": it is waiting on someone else's work. A
-  // complaint about a port it DOES produce is the opposite — "I have not made my thing yet" is the reason to run,
-  // and reading that as a wait would deadlock the one node that can clear it.
-  const notYet = (module.validate?.({ store: store.data }) ?? []).filter(
-    (issue) => issue.port !== undefined && !module.produces.includes(issue.port),
+  return verdictOf(flow, registry, store, index).every(
+    (issue) => issue.port === undefined || module.produces.includes(issue.port),
   );
-  if (notYet.length > 0) return { ready: false, waiting: notYet[0]?.message };
+}
+
+/**
+ * Whether the frame's continue may take the flow past the placement at `index`, and what it waits for when it may
+ * not. The module's verdict decides, whole: while it has anything to say, the step is not ready to leave.
+ */
+export function continueGate(
+  flow: Flow,
+  registry: ModuleRegistry,
+  store: Store,
+  index: number,
+): RunGate {
+  // The store's objection first: it has no sentence of its own, so the frame supplies the generic line.
+  if (blockedAt(flow, registry, store, index)) return { ready: false };
+
+  const first = verdictOf(flow, registry, store, index)[0];
+  if (first !== undefined) return { ready: false, waiting: first.message };
 
   return { ready: true };
 }

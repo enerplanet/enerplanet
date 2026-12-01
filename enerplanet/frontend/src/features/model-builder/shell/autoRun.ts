@@ -10,7 +10,7 @@ import type { Flow, ModuleRegistry } from "../core/flow";
 import { isAutoModule, type Module } from "../core/module";
 import { position, positionReport } from "../core/position";
 import { lastActionOf } from "../core/replay";
-import { runGate } from "./runGate";
+import { mayRun } from "./runGate";
 import type { Store } from "../core/store";
 
 export interface AutoRunPlan {
@@ -42,9 +42,9 @@ export function autoRunFor(
   const report = positionReport(flow, registry, store)[at.index];
 
   // It waits rather than erroring while anything objects: a required input the store does not have, or the
-  // module's own verdict saying it is not ready for someone else's work (`runGate`, the same rule the frame's
-  // continue button reads).
-  if (!runGate(flow, registry, store, at.index).ready) return undefined;
+  // module's own verdict saying it is not ready for someone else's work (`mayRun` — the walker's reading of the
+  // verdict, NOT the continue button's: to the walker a missing output is the reason to run).
+  if (!mayRun(flow, registry, store, at.index)) return undefined;
 
   // The invalidator's view, not the position's: run when the node never produced its work, or an input change pruned it.
   const ran = lastActionOf(store.log, node.id) !== undefined;
