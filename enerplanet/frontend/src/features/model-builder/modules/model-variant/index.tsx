@@ -2,23 +2,51 @@
  * The `model-variant` module — make a family copy of the saved model, record it, and switch this page onto the
  * copy.
  *
- * An interactive node: pressing its control runs `run()`, which creates the copy and commits the record. The
- * copy is made through an injected gateway (`source.ts`); there is no default. It commits `modelVariant` and
- * writes `modelId` = the copy's id (the switch). Regions: `sidebar`, `bottom`.
+ * An interactive step with two actions, deliberately kept apart: the module's own control MAKES the variant (it
+ * names the copy), and the frame's continue only LEAVES the step once a variant exists. The name is collected in a
+ * module-level draft (`draft.ts`, read by `run()`), the copy is made through an injected gateway (`source.ts`; there
+ * is no default), and the record — `modelVariant`, plus `modelId` = the copy's id (the switch) — is committed in one
+ * transaction. Regions: `sidebar`, `bottom`.
  */
 
+import { useEffect, useRef } from "react";
 import {
+  clearContinueReady,
   defineModule,
+  setContinueReady,
   type BuilderModule,
   type ModelData,
   type ModuleViewProps,
   type ValidationIssue,
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
+import { hold, takeDraft, useDraft } from "./draft";
 import { modelVariantGateway } from "./source";
 
 /** The module's own surface, re-exported so a host installs a gateway through the module's entry point. */
 export { setModelVariantGateway, type ModelVariantGateway } from "./source";
+
+/**
+ * The ` v<n>` version suffix the backend gives a family copy — the same shape `shell/modelVariantGateway.ts` reads.
+ * Stripping it keeps a variant of a variant from compounding (`Wien v1` suggests `Wien — Variant 2`, not
+ * `Wien v1 — Variant 1`).
+ */
+const VERSION_SUFFIX = / v(\d{1,5})$/;
+
+/**
+ * The name to prefill the field with: the base model's own name, its version (if it carried one) rolled one on, and
+ * a `Variant <n>` id — e.g. a base called `Wien v1` suggests `Wien — Variant 2`, a bare `Wien` suggests
+ * `Wien — Variant 1`. The id is derived from the base name alone, so it is stable and needs no family lookup.
+ */
+export function suggestVariantName(baseName: string): string {
+  const base = baseName.trim() || "Model";
+  const match = VERSION_SUFFIX.exec(base);
+  if (match === null) return `${base} — Variant 1`;
+
+  const stem = base.slice(0, match.index).trim();
+  const version = Number.parseInt(match[1] ?? "1", 10) + 1;
+  return `${stem} — Variant ${version}`;
+}
 
 /** What this module stands behind: a variant it made. */
 export function issuesFor(projection: Readonly<ModelData>): ValidationIssue[] {
@@ -65,8 +93,13 @@ const module = defineModule({
       return;
     }
 
+    // The name the field collected (its prefill, or whatever the user typed), consumed by this run: it names the
+    // copy. A blank or untouched field is left to the gateway's own versioned title.
+    const typed = takeDraft();
+    const name = typed === null || typed.trim().length === 0 ? undefined : typed.trim();
+
     // The record and the switch, in one transaction; `modelId` was read above, so the rewrite is legal and a self-edge.
-    const variant = await gateway.createVariant(modelId);
+    const variant = await gateway.createVariant(modelId, name);
     ctx.commit({ modelVariant: variant, modelId: variant.variantModelId });
   },
 
@@ -99,10 +132,34 @@ const StatusStrip: React.FC<ModuleViewProps> = ({ data, nodeId }) => {
   );
 };
 
-/** The `sidebar` region: the description, what the node did once a variant exists, and its forward action. */
-const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
+/** The `sidebar` region: name the variant, make it, then step aside for the frame's continue. */
+const Sidebar: React.FC<ModuleViewProps> = ({ region, data, nodeId, run }) => {
   const { t } = useTranslation();
   const variant = data.modelVariant;
+
+  // The name the field collects, held outside React so `run()` — this module's own press, and the frame's continue
+  // — can read it. `null` until collected, so the field shows the suggestion until then.
+  const draft = useDraft();
+  const suggestion = suggestVariantName(String(data.modelName ?? ""));
+
+  // Seed the draft with the suggested name, once per node: a name collected on one node must not reach another, and
+  // a later edit by the user must not be clobbered by a re-render.
+  const seededFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (region !== "sidebar" || seededFor.current === nodeId) return;
+    seededFor.current = nodeId;
+    hold(nodeId, suggestion);
+  }, [region, nodeId, suggestion]);
+
+  // The frame's continue is enabled ONLY once a variant exists; until then the module says, in its own words, what
+  // the step waits for. Published from the sidebar instance only, keyed on primitives so a re-render cannot loop.
+  const ready = variant !== undefined;
+  const waiting = t("modelBuilder.model-variant.waiting", "Create the variant to continue.");
+  useEffect(() => {
+    if (region !== "sidebar") return undefined;
+    setContinueReady(nodeId, ready ? { ready: true } : { ready: false, waiting });
+    return () => clearContinueReady(nodeId);
+  }, [region, nodeId, ready, waiting]);
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto">
@@ -112,6 +169,21 @@ const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
           {t("modelBuilder.model-variant.description")}
         </p>
       </div>
+
+      {variant === undefined && (
+        <div className="shrink-0 space-y-2">
+          <label className="text-sm text-muted-foreground" htmlFor="model-variant-name">
+            {t("modelBuilder.model-variant.nameLabel", "Variant name")}
+          </label>
+          <input
+            id="model-variant-name"
+            // The draft wins once collected; until then the field shows the suggested name.
+            value={draft ?? suggestion}
+            onChange={(event) => hold(nodeId, event.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          />
+        </div>
+      )}
 
       {variant !== undefined && (
         <div className="shrink-0 space-y-3">
@@ -135,16 +207,17 @@ const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
         </div>
       )}
 
-      {/* The forward action an interactive step needs; it creates the variant once, and pressed again only re-seals. */}
-      <button
-        type="button"
-        onClick={() => void run()}
-        className="mt-auto w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90"
-      >
-        {variant === undefined
-          ? t("modelBuilder.model-variant.create")
-          : t("modelBuilder.model-variant.continue")}
-      </button>
+      {/* The module's own gesture: it MAKES the variant. The frame's continue is separate, and only leaves the step
+          once this has landed — so there is no continue button of this module's own. */}
+      {variant === undefined && (
+        <button
+          type="button"
+          onClick={() => void run()}
+          className="mt-auto w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90"
+        >
+          {t("modelBuilder.model-variant.create")}
+        </button>
+      )}
     </div>
   );
 };
@@ -156,9 +229,10 @@ const Component: React.FC<ModuleViewProps> = (props) =>
 const builderModule: BuilderModule = {
   module,
   Component,
-  // The test data: the input the node cannot run without — a saved model.
+  // The test data: the input the node cannot run without — a saved model, and a name to suggest from.
   mock: {
     modelId: 1,
+    modelName: "Wien",
   },
 };
 

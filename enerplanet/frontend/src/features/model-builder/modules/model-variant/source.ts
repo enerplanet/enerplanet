@@ -10,8 +10,14 @@ import type { ModelVariant } from "@model-builder/core";
 
 /** What a host must provide for this module to work: make a family copy of a model, and answer what it made. */
 export interface ModelVariantGateway {
-  /** Create a family copy and answer the record the port holds (copy id, root id, title); a refused copy throws. */
-  createVariant(modelId: number): Promise<ModelVariant>;
+  /**
+   * Create a family copy and answer the record the port holds (copy id, root id, title); a refused copy throws.
+   *
+   * `name`, when given and non-blank, is the copy's title — the user's own name for the variant, collected in the
+   * sidebar. Absent (or blank) means the family's own versioned title (`<base> v<n>`), which is what a host that
+   * has not adopted the name field still makes.
+   */
+  createVariant(modelId: number, name?: string): Promise<ModelVariant>;
 }
 
 let gateway: ModelVariantGateway | null = null;

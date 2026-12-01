@@ -51,6 +51,7 @@ import { createHttpGateway } from "../save/httpGateway";
 import { loadSession } from "../load/loader";
 import { runPlacementOf, saveSession } from "./actions";
 import { autoRunFor, createAutoGuard } from "./autoRun";
+import { isAutoModule } from "../core/module";
 import { createVariantSessionGuard, persistVariantSession } from "./variantSession";
 import { useStoreVersion } from "./useStoreVersion";
 import { viewedProjection } from "./viewedProjection";
@@ -621,8 +622,14 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
   // state for a module that has not adopted the channel. A step previewed in test mode is not a placement at all,
   // so it gets no gate and no button.
   const sidebarIndex = flow.findIndex((node) => node.id === view.labelId);
+  // An AUTO step has no forward action of its own: the walker runs it on arrival, so a Continue there would be a
+  // button offering to do the frame's own job, reading as though the step were waiting for the user. Only a module
+  // the user drives gets one.
+  const sidebarNode = sidebarIndex < 0 ? undefined : flow[sidebarIndex];
+  const sidebarModule =
+    sidebarNode === undefined ? undefined : workflow.registry[sidebarNode.moduleId];
   const sidebarGate =
-    sidebarIndex < 0
+    sidebarIndex < 0 || (sidebarModule !== undefined && isAutoModule(sidebarModule))
       ? undefined
       : continueGate(
           flow,

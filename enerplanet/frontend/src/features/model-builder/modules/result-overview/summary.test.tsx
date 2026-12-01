@@ -20,7 +20,6 @@ const FAILED = "modelBuilder.result-overview.failed";
 const NO_GATEWAY = "modelBuilder.result-overview.noGateway";
 const PRODUCTION = "modelBuilder.result-overview.production";
 const LINK = "modelBuilder.result-overview.link";
-const CONTINUE = "modelBuilder.result-overview.continue";
 const BOTTOM_LOADING = "modelBuilder.result-overview.bottom.loading";
 const BOTTOM_FAILED = "modelBuilder.result-overview.bottom.failed";
 const BOTTOM_READY = "modelBuilder.result-overview.bottom.ready";
@@ -99,8 +98,8 @@ describe("result-overview's sidebar", () => {
     expect(html).toContain("1,000"); // the production total, grouped
     expect(html).toContain(LINK);
     expect(html).toContain('href="/app/model-results/1"');
-    // The one control an interactive step carries: its forward action.
-    expect(html).toContain(CONTINUE);
+    // The frame's continue is the step's only forward action now: this module renders none of its own.
+    expect(html).not.toContain("modelBuilder.result-overview.continue");
   });
 });
 

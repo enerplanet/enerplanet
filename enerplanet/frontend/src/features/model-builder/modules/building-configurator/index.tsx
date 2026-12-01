@@ -415,16 +415,15 @@ const SidebarRegion: FC<{ data: Readonly<ModelData> }> = ({ data }) => {
   );
 };
 
-/** The hint that makes the click discoverable — there is no button that could act before a pick. */
+/** The `bottom` strip: how much is waiting to commit, and what the step is for — the frame's continue commits it. */
 const BottomRegion: FC<{
-  run: () => Promise<void>;
   pending: number;
   issues: readonly ValidationIssue[];
-}> = ({ run, pending, issues }) => {
+}> = ({ pending, issues }) => {
   const { t } = useTranslation();
   const ready = issues.length === 0;
   return (
-    <div className="flex h-full items-center justify-between gap-3 bg-muted/40 px-3">
+    <div className="flex h-full items-center gap-3 bg-muted/40 px-3">
       <span className="text-xs text-muted-foreground">
         {pending > 0
           ? t(
@@ -434,22 +433,13 @@ const BottomRegion: FC<{
             )
           : ready
             ? t("modelBuilder.building-configurator.hint", "Click a building on the map to configure it in detail.")
-            : // A disabled button says what it waits for; the gate's own message.
-              issues[0]?.message}
+            : issues[0]?.message}
       </span>
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={!ready}
-        className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {t("modelBuilder.building-configurator.continue", "Continue")}
-      </button>
     </div>
   );
 };
 
-const Component: FC<ModuleViewProps> = ({ region, data, run, map, overlay }) => {
+const Component: FC<ModuleViewProps> = ({ region, data, map, overlay }) => {
   // Subscribed in every region so the bottom bar's count keeps up with edits made in the overlay.
   const state = usePicked();
 
@@ -463,7 +453,7 @@ const Component: FC<ModuleViewProps> = ({ region, data, run, map, overlay }) => 
     return <SidebarRegion data={data} />;
   }
   if (region === "bottom") {
-    return <BottomRegion run={run} pending={state.pending.size} issues={issuesFor(data)} />;
+    return <BottomRegion pending={state.pending.size} issues={issuesFor(data)} />;
   }
   return null;
 };

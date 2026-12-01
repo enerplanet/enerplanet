@@ -3004,12 +3004,6 @@
     "grid-generation": {
       "title": "La red sintética",
       "description": "Genera edificios, transformadores y cables a partir del área dibujada.",
-      "generate": "Generar red",
-      "regenerate": "Regenerar red",
-      "generating": "Generando…",
-      "lossConfirm": "Reemplazar de todos modos",
-      "loss": "Volver a generar reemplaza esta red y descarta el trabajo de demanda y tecnologías construido sobre ella.",
-      "failed": "No se pudo generar la red: {{reason}}",
       "bottom": {
         "none": "Aún no hay red.",
         "buildings": "edificios",
@@ -3020,7 +3014,8 @@
       "map": {
         "title": "La red",
         "empty": "Genere una red para verla aquí."
-      }
+      },
+      "autoHint": "Este paso se ejecuta solo en cuanto exista el área."
     },
     "map-provider": {
       "start": "Inicio",
@@ -3035,7 +3030,6 @@
       "title": "Configurador de edificios",
       "configured": "{{configured}} de {{total}} edificios configurados",
       "hint": "Haz clic en un edificio del mapa para configurarlo en detalle.",
-      "continue": "Continuar",
       "edited": "{{count}} edificio(s) editado(s), aún sin confirmar"
     },
     "area-draw": {
@@ -3157,8 +3151,6 @@
       "title": "Guardar modelo",
       "description": "Guarda el modelo y la sesión, para poder cargarlo de nuevo.",
       "ready": "Todo lo que el modelo necesita está aquí.",
-      "saving": "Guardando…",
-      "save": "Guardar modelo",
       "saved": "Guardado.",
       "conversion": "model.json",
       "required": "obligatorio",
@@ -3166,7 +3158,8 @@
       "bottom": {
         "ready": "listo para guardar",
         "missing": "faltan {{count}}"
-      }
+      },
+      "unsaved": "Aún sin guardar"
     },
     "weather": {
       "title": "Meteorología",
@@ -3178,7 +3171,6 @@
         "p90": "Alto (p90)"
       },
       "scenarioHint": "Un año de escenario no tiene año natural propio; el periodo del modelo fija las fechas.",
-      "continue": "Continuar",
       "archiveLabel": "Archivo",
       "noFetchHint": "Aquí no se obtienen datos meteorológicos: la configuración referencia un conjunto y el backend recupera la serie al ejecutar."
     },
@@ -3207,7 +3199,6 @@
       "assignAll": "Asignar a todos",
       "loading": "Cargando el catálogo…",
       "unavailable": "El catálogo no responde; no se pueden asignar tecnologías.",
-      "continue": "Continuar",
       "noSelectionHint": "Se aplica una tecnología por tipo a todos los edificios. La selección por edificio aún no está disponible."
     },
     "workflows": {
@@ -3327,7 +3318,6 @@
       "locations": "Ubicaciones de resultados",
       "carriers": "Portadores",
       "link": "Abrir la página completa de resultados",
-      "continue": "Continuar",
       "bottom": {
         "loading": "cargando…",
         "noGateway": "sin pasarela de resultados",
@@ -3339,7 +3329,6 @@
       "title": "Variante del modelo",
       "description": "Crea una copia familiar de este modelo. La variante se convierte en un modelo guardado propio, versionado dentro de la familia.",
       "create": "Crear variante",
-      "continue": "Continuar",
       "switchedTo": "Esta página ahora muestra la variante.",
       "titleLabel": "Título",
       "idLabel": "ID de la variante",
@@ -3347,7 +3336,9 @@
       "bottom": {
         "notSet": "aún sin variante",
         "ready": "variante {{id}}"
-      }
+      },
+      "nameLabel": "Nombre de la variante",
+      "waiting": "Crea la variante para continuar."
     },
     "compare-variant": {
       "title": "Comparar variante",
@@ -3363,7 +3354,6 @@
       "noGateway": "Sin pasarela de comparación: un host instala una con setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Aún no ejecutado.",
       "link": "Abrir la página de comparación completa",
-      "continue": "Continuar",
       "bottom": {
         "loading": "cargando…",
         "noGateway": "sin pasarela de comparación",

@@ -6,7 +6,7 @@
  * `sidebar`, `bottom`.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import {
   defineModule,
   type BuilderModule,
@@ -105,6 +105,10 @@ const module = defineModule({
   // One sealed transaction for the whole run: five ports that only make sense together.
   seal: "at-completion",
 
+  // An automatic step: arriving here IS the run. There is no forward action to press, so the frame offers no
+  // Continue — the walker runs it once, and again only if something upstream pruned the grid it made.
+  auto: true,
+
   layout: ["map", "sidebar", "bottom"],
 
   run: async (ctx: ModuleCtx) => {
@@ -177,12 +181,8 @@ export function drawGrid(map: GridMap, collections: Collections): void {
   map.setLayerOrder(layerOrderFor(map.getLayerOrder()));
 }
 
-const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }) => {
+const Component: React.FC<ModuleViewProps> = ({ region, data, map }) => {
   const { t } = useTranslation();
-  const [generating, setGenerating] = useState(false);
-  // The first click only warns; the second goes through. Reset whenever the store moves under us.
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const missing = issuesFor(data);
   const hasGrid = PRODUCED.some((port) => data[port] !== undefined);
@@ -199,12 +199,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     [data.buildings, data.transformers, data.lines, data.mvLines],
   );
 
-  // A node change means whatever this module was about to say no longer applies here.
-  useEffect(() => {
-    setConfirming(false);
-    setError(null);
-  }, [nodeId]);
-
   /**
    * The grid on the map. Only the `map` region does this (the module renders once per declared region).
    * Nothing removes these layers: the stack is the host's, and the nodes after this one need to see the grid.
@@ -213,24 +207,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     if (region !== "map" || map === undefined) return;
     drawGrid(map, collections);
   }, [region, map, collections]);
-
-  const generate = (): void => {
-    if (missing.length > 0 || generating) return;
-    // The data-loss step: ask first, and the button says what it will do rather than repeating itself.
-    if (needsConfirmation(data) && !confirming) {
-      setConfirming(true);
-      return;
-    }
-
-    setConfirming(false);
-    setError(null);
-    setGenerating(true);
-    void run()
-      .catch((thrown: unknown) => {
-        setError(thrown instanceof Error ? thrown.message : String(thrown));
-      })
-      .finally(() => setGenerating(false));
-  };
 
   // ── bottom: the counts. Intrinsic height on purpose — its box is a cap, not a quota.
   if (region === "bottom") {
@@ -313,37 +289,15 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
         </ul>
       )}
 
-      {error !== null && (
-        <p className="shrink-0 rounded-lg border border-destructive bg-destructive/10 p-3 text-sm text-destructive">
-          {t("modelBuilder.grid-generation.failed", "The grid could not be generated: {{reason}}", {
-            reason: error,
-          })}
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={generate}
-        disabled={missing.length > 0 || generating}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {generating
-          ? t("modelBuilder.grid-generation.generating", "Generating…")
-          : confirming
-            ? t("modelBuilder.grid-generation.lossConfirm", "Replace it anyway")
-            : hasGrid
-              ? t("modelBuilder.grid-generation.regenerate", "Regenerate grid")
-              : t("modelBuilder.grid-generation.generate", "Generate grid")}
-      </button>
-
-      {confirming && (
-        <p className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
-          {t(
-            "modelBuilder.grid-generation.loss",
-            "Generating again replaces this grid and discards the demand and technology work built on it.",
-          )}
-        </p>
-      )}
+      {/* No action: arriving here IS the run. The walker generates the grid once, and again only if something
+          upstream pruned it — so there is nothing to press and nothing to confirm, because a re-run only ever
+          happens once the grid it would replace is already gone. */}
+      <p className="shrink-0 text-sm text-muted-foreground">
+        {t(
+          "modelBuilder.grid-generation.autoHint",
+          "This step runs by itself as soon as the area is there.",
+        )}
+      </p>
     </div>
   );
 };

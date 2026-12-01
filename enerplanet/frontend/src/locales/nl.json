@@ -3003,12 +3003,6 @@
     "grid-generation": {
       "title": "Het synthetische net",
       "description": "Genereert gebouwen, transformatoren en kabels uit het getekende gebied.",
-      "generate": "Net genereren",
-      "regenerate": "Net opnieuw genereren",
-      "generating": "Bezig met genereren…",
-      "lossConfirm": "Toch vervangen",
-      "loss": "Opnieuw genereren vervangt dit net en gooit het daarop gebouwde vraag- en technologiewerk weg.",
-      "failed": "Het net kon niet worden gegenereerd: {{reason}}",
       "bottom": {
         "none": "Nog geen net.",
         "buildings": "gebouwen",
@@ -3019,7 +3013,8 @@
       "map": {
         "title": "Het net",
         "empty": "Genereer een net om het hier te zien."
-      }
+      },
+      "autoHint": "Deze stap loopt vanzelf zodra het gebied er is."
     },
     "map-provider": {
       "start": "Start",
@@ -3034,7 +3029,6 @@
       "title": "Gebouwconfigurator",
       "configured": "{{configured}} van {{total}} gebouwen geconfigureerd",
       "hint": "Klik op een gebouw op de kaart om het in detail te configureren.",
-      "continue": "Doorgaan",
       "edited": "{{count}} gebouw(en) bewerkt, nog niet vastgelegd"
     },
     "area-draw": {
@@ -3156,8 +3150,6 @@
       "title": "Model opslaan",
       "description": "Slaat het model en de sessie op, zodat het opnieuw geladen kan worden.",
       "ready": "Alles wat het model nodig heeft is aanwezig.",
-      "saving": "Opslaan…",
-      "save": "Model opslaan",
       "saved": "Opgeslagen.",
       "conversion": "model.json",
       "required": "verplicht",
@@ -3165,7 +3157,8 @@
       "bottom": {
         "ready": "klaar om op te slaan",
         "missing": "{{count}} ontbreekt"
-      }
+      },
+      "unsaved": "Nog niet opgeslagen"
     },
     "weather": {
       "title": "Weer",
@@ -3177,7 +3170,6 @@
         "p90": "Hoog (p90)"
       },
       "scenarioHint": "Een scenariojaar heeft geen eigen kalenderjaar; de periode van het model bepaalt de datums.",
-      "continue": "Doorgaan",
       "archiveLabel": "Archief",
       "noFetchHint": "Hier worden geen weergegevens opgehaald — de config verwijst naar een dataset en de backend haalt de reeks op bij de run."
     },
@@ -3206,7 +3198,6 @@
       "assignAll": "Aan allemaal toewijzen",
       "loading": "Catalogus wordt geladen…",
       "unavailable": "De catalogus is niet bereikbaar; er kunnen geen technologieën worden toegewezen.",
-      "continue": "Doorgaan",
       "noSelectionHint": "Er wordt één technologie per type op alle gebouwen toegepast. Selectie per gebouw is er nog niet."
     },
     "workflows": {
@@ -3326,7 +3317,6 @@
       "locations": "Resultaatlocaties",
       "carriers": "Energiedragers",
       "link": "Volledige resultatenpagina openen",
-      "continue": "Doorgaan",
       "bottom": {
         "loading": "laden…",
         "noGateway": "geen resultatengateway",
@@ -3338,7 +3328,6 @@
       "title": "Modelvariant",
       "description": "Maakt een familiekopie van dit model. De variant wordt een eigen opgeslagen model, geversioneerd binnen de familie.",
       "create": "Variant aanmaken",
-      "continue": "Doorgaan",
       "switchedTo": "Deze pagina staat nu op de variant.",
       "titleLabel": "Titel",
       "idLabel": "Variant-id",
@@ -3346,7 +3335,9 @@
       "bottom": {
         "notSet": "nog geen variant",
         "ready": "variant {{id}}"
-      }
+      },
+      "nameLabel": "Naam van de variant",
+      "waiting": "Maak de variant aan om verder te gaan."
     },
     "compare-variant": {
       "title": "Variant vergelijken",
@@ -3362,7 +3353,6 @@
       "noGateway": "Geen vergelijkingsgateway: een host installeert er een met setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Nog niet gedraaid.",
       "link": "Volledige vergelijkingspagina openen",
-      "continue": "Doorgaan",
       "bottom": {
         "loading": "laden…",
         "noGateway": "geen vergelijkingsgateway",

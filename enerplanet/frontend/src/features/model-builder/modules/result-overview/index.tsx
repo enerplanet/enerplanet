@@ -127,8 +127,8 @@ const StatusStrip: React.FC<ModuleViewProps> = ({ data, nodeId }) => {
   );
 };
 
-/** The `sidebar` region: the summary, or the reason there is none yet, and the forward action. */
-const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
+/** The `sidebar` region: the summary, or the reason there is none yet. */
+const Sidebar: React.FC<ModuleViewProps> = ({ data }) => {
   const { t, i18n } = useTranslation();
   // A summary that is `null` and not failed is one still owed, so `loading` folds into it.
   const { summary, failed } = useResultOverview(data.modelId);
@@ -179,15 +179,6 @@ const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
       </div>
 
       {body}
-
-      {/* The forward action an interactive step needs; it commits nothing — pressing it is the zero-diff trace that marks the node done. */}
-      <button
-        type="button"
-        onClick={() => void run()}
-        className="mt-auto w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90"
-      >
-        {t("modelBuilder.result-overview.continue")}
-      </button>
     </div>
   );
 };

@@ -149,8 +149,8 @@ const StatusStrip: React.FC<ModuleViewProps> = ({ data, nodeId }) => {
   );
 };
 
-/** The `sidebar` region: the two sides, the link to the full page, and the forward action. */
-const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
+/** The `sidebar` region: the two sides, and the link to the full page. */
+const Sidebar: React.FC<ModuleViewProps> = ({ data }) => {
   const { t } = useTranslation();
   const variant = data.modelVariant;
   const { root, variant: variantSide } = useCompareVariant(variant);
@@ -194,15 +194,6 @@ const Sidebar: React.FC<ModuleViewProps> = ({ data, run }) => {
       </div>
 
       {body}
-
-      {/* The forward action an interactive step needs; it commits nothing — pressing it is the zero-diff trace that marks the node done. */}
-      <button
-        type="button"
-        onClick={() => void run()}
-        className="mt-auto w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90"
-      >
-        {t("modelBuilder.compare-variant.continue")}
-      </button>
     </div>
   );
 };

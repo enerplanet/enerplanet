@@ -16,7 +16,6 @@ import {
 } from "./source";
 
 const TITLE = "modelBuilder.compare-variant.title";
-const CONTINUE = "modelBuilder.compare-variant.continue";
 const BASELINE = "modelBuilder.compare-variant.baseline";
 const COMPARISON = "modelBuilder.compare-variant.comparison";
 const PRODUCTION = "modelBuilder.compare-variant.production";
@@ -117,8 +116,8 @@ describe("compare-variant's sidebar", () => {
     // The `&` is HTML-escaped in the static markup; the href is the compare page's own two query params.
     expect(html).toContain('href="/app/simulation-reports?model1=1&amp;model2=11"');
     expect(html).toContain(LINK);
-    // The one control an interactive step carries: its forward action.
-    expect(html).toContain(CONTINUE);
+    // The frame's continue is the step's only forward action now: this module renders none of its own.
+    expect(html).not.toContain("modelBuilder.compare-variant.continue");
   });
 
   it("names the variant as not run when only the root has results — the common case", async () => {

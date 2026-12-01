@@ -3003,12 +3003,6 @@
     "grid-generation": {
       "title": "Das synthetische Netz",
       "description": "Erzeugt Gebäude, Trafos und Kabel aus dem gezeichneten Gebiet.",
-      "generate": "Netz erzeugen",
-      "regenerate": "Netz neu erzeugen",
-      "generating": "Wird erzeugt…",
-      "lossConfirm": "Trotzdem ersetzen",
-      "loss": "Erneutes Erzeugen ersetzt dieses Netz und verwirft die darauf aufbauende Bedarfs- und Technologiearbeit.",
-      "failed": "Das Netz konnte nicht erzeugt werden: {{reason}}",
       "bottom": {
         "none": "Noch kein Netz.",
         "buildings": "Gebäude",
@@ -3019,7 +3013,8 @@
       "map": {
         "title": "Das Netz",
         "empty": "Erzeugen Sie ein Netz, um es hier zu sehen."
-      }
+      },
+      "autoHint": "Dieser Schritt läuft von selbst, sobald das Gebiet vorhanden ist."
     },
     "map-provider": {
       "start": "Start",
@@ -3034,7 +3029,6 @@
       "title": "Gebäudekonfigurator",
       "configured": "{{configured}} von {{total}} Gebäuden konfiguriert",
       "hint": "Klicken Sie ein Gebäude auf der Karte an, um es im Detail zu konfigurieren.",
-      "continue": "Weiter",
       "edited": "{{count}} Gebäude bearbeitet, noch nicht übernommen"
     },
     "area-draw": {
@@ -3156,8 +3150,6 @@
       "title": "Modell speichern",
       "description": "Speichert das Modell und die Sitzung, damit es erneut geladen werden kann.",
       "ready": "Alles, was das Modell braucht, ist vorhanden.",
-      "saving": "Speichern…",
-      "save": "Modell speichern",
       "saved": "Gespeichert.",
       "conversion": "model.json",
       "required": "erforderlich",
@@ -3165,7 +3157,8 @@
       "bottom": {
         "ready": "bereit zum Speichern",
         "missing": "{{count}} fehlt"
-      }
+      },
+      "unsaved": "Noch nicht gespeichert"
     },
     "weather": {
       "title": "Wetter",
@@ -3177,7 +3170,6 @@
         "p90": "Hoch (p90)"
       },
       "scenarioHint": "Ein Szenariojahr hat kein eigenes Kalenderjahr; die Modellperiode bestimmt die Daten.",
-      "continue": "Weiter",
       "archiveLabel": "Archiv",
       "noFetchHint": "Hier werden keine Wetterdaten geladen — die Konfiguration verweist auf einen Datensatz, das Backend lädt die Zeitreihe beim Lauf."
     },
@@ -3206,7 +3198,6 @@
       "assignAll": "Allen zuweisen",
       "loading": "Katalog wird geladen…",
       "unavailable": "Der Katalog ist nicht erreichbar; es können keine Technologien zugewiesen werden.",
-      "continue": "Weiter",
       "noSelectionHint": "Eine Technologie je Typ wird auf alle Gebäude angewendet. Eine Auswahl einzelner Gebäude gibt es noch nicht."
     },
     "workflows": {
@@ -3326,7 +3317,6 @@
       "locations": "Ergebnisstandorte",
       "carriers": "Energieträger",
       "link": "Vollständige Ergebnisseite öffnen",
-      "continue": "Weiter",
       "bottom": {
         "loading": "lädt…",
         "noGateway": "kein Ergebnis-Gateway",
@@ -3338,7 +3328,6 @@
       "title": "Modellvariante",
       "description": "Erstellt eine Familienkopie dieses Modells. Die Variante wird ein eigenes gespeichertes Modell, innerhalb der Familie versioniert.",
       "create": "Variante erstellen",
-      "continue": "Weiter",
       "switchedTo": "Diese Seite zeigt jetzt die Variante.",
       "titleLabel": "Titel",
       "idLabel": "Varianten-ID",
@@ -3346,7 +3335,9 @@
       "bottom": {
         "notSet": "noch keine Variante",
         "ready": "Variante {{id}}"
-      }
+      },
+      "nameLabel": "Name der Variante",
+      "waiting": "Erstelle die Variante, um fortzufahren."
     },
     "compare-variant": {
       "title": "Variante vergleichen",
@@ -3362,7 +3353,6 @@
       "noGateway": "Kein Vergleichs-Gateway: Ein Host installiert eines mit setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Noch nicht berechnet.",
       "link": "Vollständige Vergleichsseite öffnen",
-      "continue": "Weiter",
       "bottom": {
         "loading": "lädt…",
         "noGateway": "kein Vergleichs-Gateway",
