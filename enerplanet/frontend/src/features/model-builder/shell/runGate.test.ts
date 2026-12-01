@@ -132,3 +132,33 @@ describe("the frame's continue gate (continueGate)", () => {
     expect(mayRun([], REGISTRY, storeWith(), 7)).toBe(true);
   });
 });
+
+describe("the frame's continue, with the module's own answer published", () => {
+  it("takes the module's answer over the store's verdict — the reason the channel exists", () => {
+    // `starter` has made nothing, so a verdict over the store complains about `memeRun`; the module says it is
+    // ready anyway, because a press would commit what its draft holds. That is the state the store cannot see.
+    expect(continueGate(flowFor("starter"), REGISTRY, storeWith(), 0, { ready: true })).toEqual({ ready: true });
+  });
+
+  it("holds the step in the module's own words while it is not ready", () => {
+    expect(
+      continueGate(flowFor("drawer"), REGISTRY, storeWith(), 0, {
+        ready: false,
+        waiting: "Pick a quarter to continue.",
+      }),
+    ).toEqual({ ready: false, waiting: "Pick a quarter to continue." });
+  });
+
+  it("stays held by a required input whatever the module says", () => {
+    // The missing input is the FRAME's own objection, and a module's readiness cannot clear it.
+    expect(continueGate(flowFor("consumer"), REGISTRY, storeWith(), 0, { ready: true })).toEqual({ ready: false });
+  });
+
+  it("falls back to the placement's own state when nothing is published", () => {
+    expect(continueGate(flowFor("drawer"), REGISTRY, storeWith(), 0)).toEqual({ ready: true });
+    expect(continueGate(flowFor("starter"), REGISTRY, storeWith(), 0)).toEqual({
+      ready: false,
+      waiting: "Not made yet.",
+    });
+  });
+});

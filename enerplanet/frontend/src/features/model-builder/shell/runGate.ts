@@ -20,6 +20,7 @@
 import type { Flow, ModuleRegistry } from "../core/flow";
 import type { ValidationIssue } from "../core/module";
 import { positionReport } from "../core/position";
+import type { ContinueReadiness } from "../core/readiness";
 import type { Store } from "../core/store";
 
 export interface RunGate {
@@ -67,16 +68,28 @@ export function mayRun(flow: Flow, registry: ModuleRegistry, store: Store, index
 
 /**
  * Whether the frame's continue may take the flow past the placement at `index`, and what it waits for when it may
- * not. The module's verdict decides, whole: while it has anything to say, the step is not ready to leave.
+ * not.
+ *
+ * `published` is the module's own answer from the readiness channel (`core/readiness.ts`) — the only thing that can
+ * be right here, because the store holds nothing until the press, so a verdict over it can never turn green. A
+ * module that publishes nothing has not adopted the channel; the placement's own state answers for it, exactly as
+ * it did before the channel existed.
  */
 export function continueGate(
   flow: Flow,
   registry: ModuleRegistry,
   store: Store,
   index: number,
+  published?: ContinueReadiness,
 ): RunGate {
   // The store's objection first: it has no sentence of its own, so the frame supplies the generic line.
   if (blockedAt(flow, registry, store, index)) return { ready: false };
+
+  if (published !== undefined) {
+    return published.ready
+      ? { ready: true }
+      : { ready: false, ...(published.waiting === undefined ? {} : { waiting: published.waiting }) };
+  }
 
   const first = verdictOf(flow, registry, store, index)[0];
   if (first !== undefined) return { ready: false, waiting: first.message };

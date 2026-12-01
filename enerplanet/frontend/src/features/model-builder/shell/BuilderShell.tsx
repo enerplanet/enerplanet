@@ -11,10 +11,15 @@
  * in two: `BuilderShell` fetches the default workflow and `BuilderFrame` runs it.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "@spatialhub/i18n";
 import type { ModelData } from "@model-builder/core";
+import {
+  continueReadyFor,
+  continueReadyVersion,
+  subscribeContinueReady,
+} from "@model-builder/core";
 import { setGridEngine, drawGrid } from "../modules/grid-generation";
 import { setWeatherSource } from "../modules/weather";
 import { setRegionSource } from "../modules/model-start";
@@ -607,12 +612,25 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         };
 
   // One props object per render: `map` and `overlay` are present only when the module declared that region.
-  // The frame's continue reads `continueGate` — the module's own verdict taken WHOLE, which is what the button
-  // each module used to render checked. (The walker's `mayRun` reads it differently on purpose: to the walker a
-  // missing output is the reason to run.) A step previewed in test mode is not a placement, so it gets no gate.
+  // The module's own answer, when it publishes one: the readiness channel, subscribed so a change reaches this
+  // render without the frame having computed anything. A module that publishes nothing simply reads as undefined.
+  useSyncExternalStore(subscribeContinueReady, continueReadyVersion);
+
+  // The frame's continue reads `continueGate` — the module's published readiness first (only the module can know
+  // whether a press would commit something, since the store is empty until the press), then the placement's own
+  // state for a module that has not adopted the channel. A step previewed in test mode is not a placement at all,
+  // so it gets no gate and no button.
   const sidebarIndex = flow.findIndex((node) => node.id === view.labelId);
   const sidebarGate =
-    sidebarIndex < 0 ? undefined : continueGate(flow, workflow.registry, session.store, sidebarIndex);
+    sidebarIndex < 0
+      ? undefined
+      : continueGate(
+          flow,
+          workflow.registry,
+          session.store,
+          sidebarIndex,
+          continueReadyFor(view.labelId),
+        );
 
   const viewProps = (region: Region): ModuleViewProps => ({
     nodeId: view.labelId,
