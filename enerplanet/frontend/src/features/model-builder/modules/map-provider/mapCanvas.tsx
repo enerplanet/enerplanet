@@ -187,15 +187,22 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
       for (const id of order) if (runtime.stack.optionsOf(id)?.onTop === true) raise(id);
     };
 
-    /** Draw the stack as it now stands. `ready` is the map's `load` event, which makes the first draw happen. */
-    const draw = (ready: boolean): void => {
-      if (map === null || (!ready && !map.isStyleLoaded())) return;
+    /**
+     * Draw the stack as it now stands, and say whether it happened. `ready` is the map's `load` event, which makes
+     * the first draw happen; without it a style that is still settling is left alone. The caller has to know which
+     * way it went: the change is a fact about the stack and the stack moves on either way, so a draw that did not
+     * happen will not happen on its own.
+     */
+    const draw = (ready: boolean): boolean => {
+      if (map === null) return false;
+      if (!ready && !map.isStyleLoaded()) return false;
       const active = map;
       const order = runtime.stack.getLayerOrder();
       dropGone(active, new Set(order));
       for (const id of order) drawLayer(active, id);
       orderLayers(active, order, runtime.stack.interactiveLayer());
       applyCity3d(active);
+      return true;
     };
 
     /** Redraw once per burst of stack changes, not once per change (a module fills a layer over several changes). */
@@ -209,7 +216,13 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
       queued = true;
       queueMicrotask(() => {
         queued = false;
-        draw(false);
+        if (draw(false)) return;
+        // The style was still settling, so nothing was drawn — and the layer a module just filled is in the stack
+        // regardless. Nothing brings that change back on its own, so wait for the map to settle and force the draw
+        // then: without this a layer can sit in the stack with nothing of it on the map, indefinitely.
+        map?.once("idle", () => {
+          if (!cancelled) draw(true);
+        });
       });
     };
 
