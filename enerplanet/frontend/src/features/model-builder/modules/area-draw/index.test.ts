@@ -8,7 +8,8 @@ import {
   type Coordinates,
   type ModelData,
 } from "@model-builder/core";
-import areaDraw, { areaGeometry, areaKm2, hold, needsConfirmation } from "./index";
+import areaDraw, { areaGeometry, areaKm2, needsConfirmation } from "./index";
+import { setDraft } from "./draft";
 
 describe("the geometry the map is framed to", () => {
   it("gives every ring its own polygon, which is how this module draws them", () => {
@@ -96,7 +97,7 @@ describe("area-draw's behaviour", () => {
     const store = createStore({ region: REGION });
     const engine = createEngine(store);
 
-    hold(NODE, { coordinates: TWO_RINGS });
+    setDraft(TWO_RINGS);
     await engine.runModule(areaDraw.module, { id: NODE, moduleId: areaDraw.module.id });
 
     expect(store.data.coordinates).toEqual(TWO_RINGS);
@@ -109,7 +110,7 @@ describe("area-draw's behaviour", () => {
     const store = createStore({ region: REGION, coordinates: TWO_RINGS });
     const engine = createEngine(store);
 
-    hold(NODE, { coordinates: ONE_RING });
+    setDraft(ONE_RING);
     await engine.runModule(areaDraw.module, { id: NODE, moduleId: areaDraw.module.id });
 
     expect(store.data.coordinates).toEqual(ONE_RING);
@@ -119,7 +120,7 @@ describe("area-draw's behaviour", () => {
     const store = createStore({ region: REGION, coordinates: ONE_RING });
     const engine = createEngine(store);
 
-    hold(NODE, { coordinates: [] });
+    setDraft([]);
     await engine.runModule(areaDraw.module, { id: NODE, moduleId: areaDraw.module.id });
 
     expect(store.data.coordinates).toEqual([]);
@@ -131,7 +132,7 @@ describe("area-draw's behaviour", () => {
     const store = createStore({ region: REGION, coordinates: ONE_RING });
     const engine = createEngine(store);
 
-    hold(NODE, { coordinates: ONE_RING });
+    setDraft(ONE_RING);
     const sealed = await engine.runModule(areaDraw.module, { id: NODE, moduleId: areaDraw.module.id });
 
     // Sealed, but carrying no ops: the trace is the point, not a diff.

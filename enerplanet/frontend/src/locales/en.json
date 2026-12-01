@@ -3038,7 +3038,7 @@
       "edited": "{{count}} building(s) edited, not yet committed"
     },
     "area-draw": {
-      "drawAnother": "Draw another area",
+      "drawing": "Drawing…",
       "drawnCount": "Drawn: {{count}}",
       "mapMissing": "The map is not ready yet — try again in a moment.",
       "ringTooSmall": "That polygon had no area, so nothing was added.",
@@ -3047,24 +3047,18 @@
       "mapTitle": "Area",
       "mapHint": "Draw the area on the map. Click to place corners; click the start marker to close it, or right-click. Escape cancels.",
       "availabilityHint": "Shaded areas have 3D data available.",
-      "draw": "Draw area",
-      "drawing": "Drawing…",
       "unapplied": "This area is not applied yet.",
       "applied": "The area is applied.",
       "polygons": "Drawn polygons",
       "nothing": "No polygon drawn yet.",
       "polygon": "{{index}}.",
-      "points": "{{count}} points",
       "area": "{{area}} km²",
       "total": "Total area",
-      "apply": "Apply area",
       "confirmApply": "Apply anyway",
       "confirmBody": "Applying this area removes the existing grid ({{count}} buildings) and everything built on it.",
       "confirmCancel": "Keep the current area",
-      "undo": "Undo last",
-      "clear": "Clear all",
-      "discard": "Discard changes",
-      "rulesHint": "The grid, the demand and the technologies are generated inside this area. Changing it removes what is built on the old one."
+      "rulesHint": "The grid, the demand and the technologies are generated inside this area. Changing it removes what is built on the old one.",
+      "remove": "Remove this area"
     },
     "model-start": {
       "title": "Model start",
