@@ -84,10 +84,17 @@ export function positionReport(
     // about a port a LATER placement re-makes is not this placement's to answer. `run-meme-calliope` reports
     // "The model has not been run yet" when `memeRun` is gone, which is true and irrelevant when
     // `run-calliope-variant` sits behind it and is about to make `memeRun` for the model that now exists.
-    const issues = (module?.validate?.({ store: store.data }) ?? []).filter(
+    const issues = (module?.validate?.({ store: store.data }) ?? []).filter((issue) => {
       // An issue naming no port cannot be attributed to a later placement, so it stands.
-      (issue) => issue.port === undefined || !hasLaterProducer(flow, registry, index, issue.port),
-    );
+      if (issue.port === undefined) return true;
+      // Supersession excuses a GAP: a port the store does not have yet, which the flow re-makes downstream, so
+      // there is nothing here to answer for. It does NOT excuse a VALUE the module has and rejects — a run still
+      // in flight, a failed one — because a later placement re-making that port does not make THIS value usable.
+      // `run-meme-calliope` says "the run is still pending" about a `memeRun` that exists; excusing that walked
+      // the frontier past a step whose work is not finished and whose own UI is what polls for the arrival.
+      if (store.data[issue.port] !== undefined) return true;
+      return !hasLaterProducer(flow, registry, index, issue.port);
+    });
 
     // Running with nothing to write is a finished run; `written.length === 0` is not a reason to hold back.
     const state: DerivedState =

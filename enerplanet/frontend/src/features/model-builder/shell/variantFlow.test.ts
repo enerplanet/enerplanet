@@ -255,6 +255,10 @@ function baseSession(): Store {
     const module = REGISTRY[node.moduleId];
     const changed = module.produces
       .filter((port) => port !== "modelId" && port !== "saveResult")
+      // A stub value is enough for a port nothing inspects — but the run records ARE inspected: the solvers' own
+      // verdicts read their STATUS, and a seal writing junk into `memeRun` reads as a run that never finished, so
+      // the frontier would (rightly) rest on the solver. Leave them the completed records the store already holds.
+      .filter((port) => port !== "memeRun" && port !== "memePypsaLeg")
       .map((port) => ({ op: "replace" as const, path: `/${port}`, prev: store.data[port], next: `ran-${index}` }));
 
     // model-save and result-overview leave their own outputs alone here; the point is that they ran.
@@ -338,6 +342,34 @@ describe("the shipped flow, driven to the variant switch", () => {
     // So it is stale, and the frontier rests on it: the name is the model's, and nothing downstream makes one.
     expect(nodeStates(flow, REGISTRY, store)["model-start"]).toBe("stale");
     expect(position(flow, REGISTRY, store)).toMatchObject({ index: 0, nodeId: "model-start" });
+  });
+
+  it("REST on the calliope node while the run is in flight, instead of walking past it", () => {
+    // The module is honest about a run that has not reached `completed`: it says "the run is still pending". What
+    // has to keep that complaint is `positionReport` — the port it names is one the store HAS (a record that is
+    // present and not ready), and supersession excuses a gap, not a value the module has and rejects.
+    //
+    // Resting here is not cosmetic: the node's own UI is what shows the run and polls for the arrival, so a
+    // frontier that walked past it left nothing to advance the flow at all.
+    const store = baseSession();
+    store.applyTransaction(
+      [
+        {
+          op: "replace",
+          path: "/memeRun",
+          prev: store.data.memeRun,
+          next: { framework: "calliope", status: "pending" },
+        },
+      ],
+      undefined,
+      { node: { id: "run-calliope", moduleId: "run-meme-calliope" } },
+    );
+
+    expect(calliopeIssues(store.data)).toHaveLength(1);
+
+    const states = nodeStates(FLOW, REGISTRY, store);
+    expect(states["run-calliope"]).toBe("stale");
+    expect(position(FLOW, REGISTRY, store)).toMatchObject({ index: 8, nodeId: "run-calliope" });
   });
 
   it("owes only the variant pass, never a historic solver", () => {

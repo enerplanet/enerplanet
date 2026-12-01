@@ -140,7 +140,7 @@ describe("the same module at two positions", () => {
     ]);
   });
 
-  it("leaves the shared value in place, and finishes with every copy done", async () => {
+  it("leaves the shared value in place, and rests the session on the earlier copy", async () => {
     const flow = expand(outer, lookup, registry);
     const store = createStore({} as never);
     const engine = createEngine(store);
@@ -153,12 +153,13 @@ describe("the same module at two positions", () => {
     const at = position(flow, registry, store);
 
     expect(store.data.memeRun).toBeDefined();
-    // Every placement's own output is present once the second copy has run, so both copies are done and the flow
-    // is COMPLETE. It used to read `d` and `f/d` stale and rest the frontier back at `d`: the earlier copy was
-    // judged against the store alone, and the second copy's re-run had already invalidated the shared value.
-    // That backwards frontier is exactly what the variant block suffered from.
-    expect(states.d).toBe("done");
-    expect(states["f/d"]).toBe("done");
-    expect(at).toMatchObject({ index: 9, complete: true });
+    // The shared value is a run still IN FLIGHT, and the module's own verdict says so ("the run is still going").
+    // That is unfinished work, and the port being present does not make it usable — so both copies are stale, and
+    // the session rests on the FIRST one. The same rule is what keeps `run-meme-calliope` on screen, with its own
+    // UI polling, while its run is in flight.
+    expect(states.d).toBe("stale");
+    expect(states["f/d"]).toBe("stale");
+    // The frontier is *the first node not done*, so it moves up to the earlier copy.
+    expect(at.nodeId).toBe("d");
   });
 });
