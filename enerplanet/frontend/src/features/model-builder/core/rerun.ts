@@ -15,17 +15,39 @@ import {
 } from "./flow";
 import { isAutoModule, requiredPorts, type Module, type NodeRef } from "./module";
 import type { PortKey } from "./ports";
+import { writtenPortsOf } from "./replay";
 import type { Store } from "./store";
 
 /** How the walk runs a placement — `engine.runModule` satisfies this. */
 export type RunNode = (module: Module, node: NodeRef) => Promise<unknown>;
 
-/** The placement a run should target: fill a placement with no commit, otherwise append a successor placement. */
+/**
+ * The placement a run should target.
+ *
+ * A placement with no commit is filled. One that already ran gets a SUCCESSOR — but only when the run REDOES work,
+ * i.e. something this placement wrote is gone from the store and the run makes it again; that rework is a new step
+ * in the history, and the old one is superseded.
+ *
+ * A run that still finds its own work in place is CONTINUING the placement, and stays its commit. Those are the
+ * runs nobody asked for as a step of the flow: a field of a per-commit step (`model-start` seals one commit per
+ * field, so picking a region after typing a name ran it again), or an auto step reading its own job to completion
+ * (`run-meme-calliope`'s poll committing the arrival). Minting successors for them grew the step list with
+ * duplicate, already-done rows — "Model start" again for choosing a region, "Run model (Calliope)" again for the
+ * poll — which read as the flow having done work on its own.
+ */
 export function runTarget(placed: Flow, store: Store, placement: FlowNode): NodeRef {
   const hasCommit = store.log.some((commit) => commit.node?.id === placement.id);
   if (!hasCommit) {
     return { id: placement.id, moduleId: placement.moduleId };
   }
+
+  const held = writtenPortsOf(store.log, placement.id).every(
+    (port) => store.data[port as PortKey] !== undefined,
+  );
+  if (held) {
+    return { id: placement.id, moduleId: placement.moduleId };
+  }
+
   const current = transcript(placed, store.log);
   return { id: placementId(current.length, nodeName(placement)), moduleId: placement.moduleId };
 }

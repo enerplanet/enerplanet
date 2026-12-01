@@ -526,16 +526,17 @@ describe("a run fills its placement, then appends", () => {
     expect(store.log.map((commit) => commit.node?.id)).toEqual(["grid"]);
   });
 
-  it("appends a successor placement when it already has one, so the list grows", async () => {
+  it("keeps the placement's own id while its work is still in place, so the list does not grow", async () => {
     const { store, engine } = placedSession();
     await run(store, engine);
 
     const again = await run(store, engine);
 
-    // `n` counts every placement so far: two are placed, so the successor is `2-grid`.
-    expect(again).toBe("2-grid");
-    expect(store.log.map((commit) => commit.node?.id)).toEqual(["grid", "2-grid"]);
-    expect(transcript(PLACED, store.log).map((node) => node.id)).toEqual(["grid", "save", "2-grid"]);
+    // Nothing was pruned between the runs, so this is the SAME step running again under its own id: one step in
+    // the list rather than a second, already-done copy of it.
+    expect(again).toBe("grid");
+    expect(store.log.map((commit) => commit.node?.id)).toEqual(["grid", "grid"]);
+    expect(transcript(PLACED, store.log).map((node) => node.id)).toEqual(["grid", "save"]);
   });
 
   it("settles the step a re-run came from, so the frontier moves on rather than back", async () => {
