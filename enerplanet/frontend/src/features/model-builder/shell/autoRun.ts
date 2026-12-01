@@ -10,6 +10,7 @@ import type { Flow, ModuleRegistry } from "../core/flow";
 import { isAutoModule, type Module } from "../core/module";
 import { position, positionReport } from "../core/position";
 import { lastActionOf } from "../core/replay";
+import { runGate } from "./runGate";
 import type { Store } from "../core/store";
 
 export interface AutoRunPlan {
@@ -39,22 +40,11 @@ export function autoRunFor(
   if (!isAutoModule(module)) return undefined;
 
   const report = positionReport(flow, registry, store)[at.index];
-  // It can only run if its required inputs are there; a blocked auto node waits, it does not error.
-  if (report.blocked.length > 0) return undefined;
 
-  // And its own verdict, which is the third input a placement's state is made of. A REQUIRED port can only ever
-  // be an ABSENT one, but a port can be present and not READY: `run-pypsa` needs a Calliope run that reached
-  // `completed`, and a run still in flight is a `memeRun` record that exists — so the port check passes and the
-  // walk calls a node that cannot run. The module is the only thing that knows.
-  //
-  // A complaint about a port this module does NOT produce is "not yet": it is waiting on someone else's work, so
-  // it waits here rather than erroring (the same reason the blocked node above does). A complaint about a port it
-  // DOES produce is the opposite — "I have not made my thing yet" is the reason to run — and reading that as a
-  // wait would deadlock the very node that makes it, since its own run is what clears the complaint.
-  const notYet = (module.validate?.({ store: store.data }) ?? []).filter(
-    (issue) => issue.port !== undefined && !module.produces.includes(issue.port),
-  );
-  if (notYet.length > 0) return undefined;
+  // It waits rather than erroring while anything objects: a required input the store does not have, or the
+  // module's own verdict saying it is not ready for someone else's work (`runGate`, the same rule the frame's
+  // continue button reads).
+  if (!runGate(flow, registry, store, at.index).ready) return undefined;
 
   // The invalidator's view, not the position's: run when the node never produced its work, or an input change pruned it.
   const ran = lastActionOf(store.log, node.id) !== undefined;

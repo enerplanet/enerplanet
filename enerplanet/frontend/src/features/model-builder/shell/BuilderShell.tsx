@@ -28,6 +28,8 @@ import { installMemePypsaLegGateway } from "./memePypsaLegGateway";
 import { installResultOverviewGateway } from "./resultOverviewGateway";
 import { installModelVariantGateway } from "./modelVariantGateway";
 import { installCompareVariantGateway } from "./compareVariantGateway";
+import { ContinueButton } from "./ContinueButton";
+import { runGate } from "./runGate";
 import { setCatalogueSource } from "../modules/technologies";
 import { areaGeometry } from "../modules/area-draw";
 import { pylovoGridEngine } from "./gridEngine";
@@ -605,6 +607,11 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         };
 
   // One props object per render: `map` and `overlay` are present only when the module declared that region.
+  // The frame's continue reads the gate the walker reads — the placement on screen, so a step previewed in test
+  // mode (not a placement at all) gets no button.
+  const sidebarIndex = flow.findIndex((node) => node.id === view.labelId);
+  const sidebarGate = sidebarIndex < 0 ? undefined : runGate(flow, workflow.registry, session.store, sidebarIndex);
+
   const viewProps = (region: Region): ModuleViewProps => ({
     nodeId: view.labelId,
     region,
@@ -623,10 +630,24 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         {resolutionBar}
 
         <div className="flex min-h-0 flex-1">
-          {/* Bounded box: up to ⅓ of the content area. The module owns what happens inside it. */}
+          {/* Bounded box: up to ⅓ of the content area. The module owns what happens inside the first div; the
+              frame owns the second, the step's forward action, so every step has it in the same place. The module's
+              own content scrolls, since the button takes its height. */}
           {inRegion("sidebar") && (
-            <aside className="w-1/3 min-w-[20rem] shrink-0 overflow-hidden border-r border-border bg-card p-6">
-              <View {...viewProps("sidebar")} />
+            <aside className="flex w-1/3 min-w-[20rem] shrink-0 flex-col overflow-hidden border-r border-border bg-card p-6">
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <View {...viewProps("sidebar")} />
+              </div>
+
+              {sidebarGate !== undefined && (
+                <div className="shrink-0 pt-4">
+                  <ContinueButton
+                    ready={sidebarGate.ready}
+                    onContinue={() => void run()}
+                    {...(sidebarGate.waiting === undefined ? {} : { waiting: sidebarGate.waiting })}
+                  />
+                </div>
+              )}
             </aside>
           )}
 

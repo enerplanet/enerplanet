@@ -3388,6 +3388,10 @@
       "adding": "El flujo no puede terminar hasta que se ejecuten:",
       "apply": "Añadirlos",
       "dismiss": "Ahora no"
+    },
+    "frame": {
+      "continue": "Continuar",
+      "waiting": "Espera los pasos anteriores."
     }
   }
 }

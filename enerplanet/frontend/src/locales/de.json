@@ -3387,6 +3387,10 @@
       "adding": "Der Ablauf kann erst abschließen, wenn diese Schritte laufen:",
       "apply": "Hinzufügen",
       "dismiss": "Jetzt nicht"
+    },
+    "frame": {
+      "continue": "Weiter",
+      "waiting": "Wartet auf die vorherigen Schritte."
     }
   }
 }

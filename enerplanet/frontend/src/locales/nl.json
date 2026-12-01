@@ -3387,6 +3387,10 @@
       "adding": "De flow kan pas afronden als deze stappen draaien:",
       "apply": "Toevoegen",
       "dismiss": "Niet nu"
+    },
+    "frame": {
+      "continue": "Doorgaan",
+      "waiting": "Wacht op de vorige stappen."
     }
   }
 }

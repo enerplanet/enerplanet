@@ -3387,6 +3387,10 @@
       "adding": "The flow cannot finish until these run:",
       "apply": "Add them",
       "dismiss": "Not now"
+    },
+    "frame": {
+      "continue": "Continue",
+      "waiting": "Waiting for the previous steps."
     }
   }
 }
