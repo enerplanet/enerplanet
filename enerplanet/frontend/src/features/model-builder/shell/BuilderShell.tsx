@@ -20,11 +20,10 @@ import {
   continueReadyVersion,
   subscribeContinueReady,
 } from "@model-builder/core";
-import { setGridEngine, drawGrid } from "../modules/grid-generation";
+import { setGridEngine } from "../modules/grid-generation";
 import { setWeatherSource } from "../modules/weather";
-import { setRegionSource } from "../modules/model-start";
+import { setRegionSource, useRegions } from "../modules/model-start";
 import { setDemandSource } from "../modules/building-demand";
-import { setAvailabilitySource } from "../modules/area-draw";
 import { useWorkspaceStore } from "@/components/workspace/store/workspace-store";
 import { useAuthStore } from "@/store/auth-store";
 import { BuildingPreparation, installBuildingConfigurator } from "./buildingConfigurator";
@@ -40,9 +39,10 @@ import { areaGeometry } from "../modules/area-draw";
 import { pylovoGridEngine } from "./gridEngine";
 import { backendWeatherSource } from "./weatherSource";
 import { backendRegionSource } from "./regionSource";
+import { availabilityFeatures } from "./availabilityLayer";
 import { pylovoDemandSource } from "./demandSource";
 import { backendCatalogueSource } from "./catalogueSource";
-import { backendAvailabilitySource } from "./availabilitySource";
+import { AVAILABILITY_COLOR, LAYERS, setFeatures, stackOrder, type LayerClaim } from "../core/layers";
 import { createEngine, type Engine } from "../core/engine";
 import { createStore, type Store } from "../core/store";
 import type { Flow } from "../core/flow";
@@ -127,7 +127,6 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     setGridEngine(pylovoGridEngine);
     setWeatherSource(backendWeatherSource);
     setRegionSource(backendRegionSource);
-    setAvailabilitySource(backendAvailabilitySource);
     setDemandSource(pylovoDemandSource);
     installBuildingConfigurator();
     setCatalogueSource(backendCatalogueSource);
@@ -138,6 +137,9 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     installCompareVariantGateway();
   }, []);
   const map = host.service;
+  /** The region list the picker also uses. The frame draws the availability base layer from it — the one thing on
+   *  the map that is live site data rather than a projection of the store. */
+  const { regions } = useRegions();
   const [mode, setMode] = useState<FrameMode>({ kind: "workflow" });
 
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspace?.id);
@@ -224,17 +226,11 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         setViewed(undefined);
         setError(null);
 
-        // Opening a model draws the model itself, not only its camera. A saved session resumes at its
-        // frontier — past area-draw and grid-generation — so the modules that own those layers are not
-        // mounted and nothing would put them on the map. Both helpers are the owning modules' own, so
-        // the frame and the modules cannot drift.
+        // Opening a model frames it. A saved session resumes at its frontier — past area-draw and grid-generation —
+        // so the modules that own those layers are not mounted. The map's GEOMETRY is the reconcile effect's
+        // business now (it draws from the store, whatever step is on screen), so only the CAMERA is asked for here:
+        // framing a resumed model is a view, not a layer.
         const loaded = outcome.session.store.data;
-        drawGrid(map, {
-          buildings: loaded.buildings,
-          transformers: loaded.transformers,
-          lines: loaded.lines,
-          mvLines: loaded.mvLines,
-        });
         const area = areaGeometry(loaded.coordinates);
         if (area !== undefined) map.fitTo(area);
 
@@ -506,26 +502,46 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     setSession((current) => ({ ...current, flow: resolution.flow }));
   }, [endBlock, mode.kind, session.flow, session.store, storeVersion, workflow]);
 
+  /** The module test mode is showing, if any — the only thing there is to draw outside a workflow. */
+  const testModuleId = mode.kind === "test" ? mode.moduleId : undefined;
+
   /**
-   * The map is a projection of the store, so the FRAME draws it — one reconcile, on every change, over the whole
-   * flow rather than only the module on screen.
+   * The map is a projection of the store, so the FRAME draws it — one reconcile, on every change.
    *
-   * This is the rule the load path used to special-case: a step that draws is drawn whether or not the frame is
-   * looking at it. It matters the moment the walk moves on — `weather` declares no `map` region at all, and
-   * `building-configurator` does not own the buildings layer, it only makes a layer it did not fill clickable.
-   * Deduped by module id, because a flow places the same module more than once (the variant block) and one layer
-   * does not want drawing twice.
+   * In a workflow that means every module the flow places, not only the module on screen: the store holds what
+   * earlier steps made. It matters as soon as the walk moves on — `weather` declares no `map` region at all, and
+   * `building-configurator` does not own the buildings layer, it only makes a layer it did not fill clickable. In
+   * test mode it means the one module on screen. Deduped by module id, because a flow places the same module more
+   * than once (the variant block) and one layer does not want drawing twice.
+   *
+   * The frame also owns the two things a module used to reach for itself: which layer takes clicks — the focused
+   * step's own declaration decides, since only ONE layer can — and the stack ORDER, which is the catalogue's
+   * rather than whichever step drew last.
    */
   useEffect(() => {
-    if (mode.kind !== "workflow") return;
     const data = session.store.data;
+
+    // The base layer first, so it is created beneath everything the steps draw, and from the same region list the
+    // picker uses. It is the frame's own: live site data — the current state of the database — which is why it is
+    // not store-derived and never enters history.
+    setFeatures(map, LAYERS.availability, availabilityFeatures(regions), { color: AVAILABILITY_COLOR });
+
     const drawn = new Set<string>();
-    for (const node of flow) {
-      if (drawn.has(node.moduleId)) continue;
-      drawn.add(node.moduleId);
-      workflow.registry[node.moduleId]?.draw?.(map, data);
-    }
-  }, [flow, map, mode.kind, session.store, storeVersion, workflow.registry]);
+    const claims: LayerClaim[] = [];
+    const draw = (moduleId: string): void => {
+      const module = workflow.registry[moduleId];
+      if (module === undefined || drawn.has(moduleId)) return;
+      drawn.add(moduleId);
+      claims.push(...(module.layers ?? []));
+      module.draw?.(map, data);
+    };
+
+    for (const node of flow) draw(node.moduleId);
+    if (testModuleId !== undefined) draw(testModuleId);
+
+    map.setLayerOrder(stackOrder(map.getLayerOrder(), claims));
+    map.setInteractiveLayer(view.entry?.module.interactive ?? null);
+  }, [flow, map, regions, session.store, storeVersion, testModuleId, view.entry, workflow.registry]);
 
   /**
    * The fork's own session (`variantSession.ts`): committing `modelId` is the switch, so the shell writes

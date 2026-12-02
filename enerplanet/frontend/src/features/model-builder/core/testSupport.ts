@@ -103,9 +103,17 @@ function layerContractIssues(module: Module): ContractIssue[] {
     }
   }
 
-  // An interactive layer has to be one this module draws on: otherwise it takes clicks off someone else's.
-  if (module.interactive !== undefined && !claimed.has(module.interactive)) {
-    issues.push(`interactive names "${module.interactive}" that layers never claims`);
+  // An interactive layer must be a CATALOGUE layer or one this module claims. `buildings` belongs to
+  // grid-generation, but a module that EDITS buildings is the one that wants them clickable while it is the
+  // focused step; a name that is neither is a typo, and `setInteractiveLayer` would silently resolve it to nothing.
+  if (
+    module.interactive !== undefined &&
+    !claimed.has(module.interactive) &&
+    !isCatalogueLayer(module.interactive)
+  ) {
+    issues.push(
+      `interactive names "${module.interactive}" that is neither a catalogue layer nor one this module claims`,
+    );
   }
 
   // A draw with nowhere to draw is a declaration a host cannot honour.

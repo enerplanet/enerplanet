@@ -8,11 +8,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AVAILABILITY_COLOR,
+  clearContinueReady,
   defineModule,
   fingerprint,
   LAYERS,
   setContinueReady,
-  clearContinueReady,
   setFeatures,
   type BuilderModule,
   type Coordinates,
@@ -23,19 +24,10 @@ import {
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
 import { getDraft, setDraft, useDraft } from "./draft";
-import { useAvailability } from "./availability";
-
-// Re-exported so the shell installs the slot through the module's entry, never by reaching into its files.
-export { setAvailabilitySource } from "./availability";
-export type { AvailabilitySource, AvailableArea } from "./availability";
 
 // The drawn area goes on the catalogue's area layer — this module named it in `layers` below. The availability
-// overlay is the frame's own base layer (`LAYERS.availability`): this module still draws it here, but drawing it
-// once at map creation is the frame's job in the next step of this refactor.
-const AVAILABILITY_LAYER = LAYERS.availability;
-
-/** The overlay's colour: the indigo the legacy configurator uses for its "3D city data available" regions. */
-const AVAILABILITY_COLOR = "#6366f1";
+// overlay is the FRAME's base layer (`LAYERS.availability`, drawn at map creation from the region list), which is
+// why its colour comes from the catalogue below: the frame draws it, so the legend here must not spell its own.
 
 /** Mean Earth radius (IUGG), in kilometres — the sphere `areaKm2` measures on. */
 const EARTH_RADIUS_KM = 6371.0088;
@@ -163,7 +155,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
   const { t } = useTranslation();
   // The draft lives outside React (`draft.ts`): this module renders once per region, so two `useState`s would fight over the layer.
   const draft = useDraft();
-  const availability = useAvailability();
   const [drawing, setDrawing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -214,29 +205,17 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
     setConfirmed(false);
   }, [draft]);
 
-  // Where data is available, drawn under the model area. Declared before the area effect so the layer is
-  // created first and the drawn area (the interactive one) reads on top. Only the `map` region writes it.
-  useEffect(() => {
-    if (region !== "map" || map === undefined) return;
-    map.createLayer(AVAILABILITY_LAYER, { color: AVAILABILITY_COLOR });
-    map.clearLayer(AVAILABILITY_LAYER);
-    const areas = availability.areas;
-    if (areas.length === 0) return;
-    map.addFeatures(AVAILABILITY_LAYER, {
-      type: "FeatureCollection",
-      features: areas.map((area) => ({
-        type: "Feature" as const,
-        properties: { label: area.label },
-        geometry: area.geometry,
-      })),
-    });
-  }, [map, region, availability.areas]);
+  // Where data is available is the FRAME's base layer now (drawn from the region list at map creation), so this
+  // module neither draws nor removes it: it is there for every step, which is the whole point of it being the
+  // frame's. This module's own layer is the one it takes off when it leaves.
 
-  // What is drawn is on the map — the draft, not the applied area. Only the `map` region does this.
+  // What is drawn is on the map — the draft, not the applied area. This effect STAYS on the module's side because
+  // the draft is not in the store: the frame redraws on a store change, and nothing store-side moves when the user
+  // draws a ring. (The frame draws the committed area on its own pass; both write the same layer, and both clear
+  // first.) Which layer takes clicks is the frame's, from this module's `interactive` declaration.
   useEffect(() => {
     if (region !== "map" || map === undefined) return;
     module.draw?.(map, data);
-    map.setInteractiveLayer(LAYERS.area);
   }, [map, region, data, draft]);
 
   // Where the model is, framed once, when its area first exists. Only the `map` instance does this.
@@ -249,13 +228,11 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
     map.fitTo(area);
   }, [map, region, data.coordinates]);
 
-  /** The drawn area is this module's, so this module takes it off when it leaves. The availability overlay goes
-   *  with it for now, since this module is still what draws it — the frame owns that layer in the next step. */
+  /** The drawn area is this module's, so this module takes it off when it leaves. */
   useEffect(() => {
     if (region !== "map" || map === undefined) return undefined;
     return () => {
       map.removeLayer(LAYERS.area);
-      map.removeLayer(AVAILABILITY_LAYER);
     };
   }, [map, region]);
 

@@ -6,7 +6,7 @@
  * `sidebar`, `bottom`.
  */
 
-import { useEffect } from "react";
+import type { FC } from "react";
 import {
   defineModule,
   LAYERS,
@@ -204,23 +204,15 @@ export function drawGrid(map: GridMap, collections: Collections): void {
   map.setLayerOrder(orderWithLayersOnTop(map.getLayerOrder(), mine));
 }
 
-const Component: React.FC<ModuleViewProps> = ({ region, data, map }) => {
+const Component: FC<ModuleViewProps> = ({ region, data }) => {
   const { t } = useTranslation();
 
   const missing = issuesFor(data);
   const hasGrid = PRODUCED.some((port) => data[port] !== undefined);
 
-  /**
-   * The grid on the map. Only the `map` region does this (the module renders once per declared region).
-   * Nothing removes these layers: the stack is the host's, and the nodes after this one need to see the grid.
-   *
-   * The call is the module's own declared `draw`, not an inline body: that is what lets the frame take the
-   * invocation over (drawing the whole flow from the store) without the drawing itself changing at all.
-   */
-  useEffect(() => {
-    if (region !== "map" || map === undefined) return;
-    module.draw?.(map, data);
-  }, [region, map, data]);
+  // Nothing here draws: the grid is wholly a function of the store, so the FRAME draws it — `BuilderShell`'s
+  // reconcile, over every module the flow places. That is what keeps the grid on the map once the walk moves on
+  // (`weather` declares no `map` region at all, and `building-configurator` only makes this layer clickable).
 
   // ── bottom: the counts. Intrinsic height on purpose — its box is a cap, not a quota.
   if (region === "bottom") {

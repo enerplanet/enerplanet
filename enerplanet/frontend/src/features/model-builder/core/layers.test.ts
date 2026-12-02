@@ -13,6 +13,7 @@ import {
   orderWithLayersOnTop,
   ownedLayers,
   setFeatures,
+  stackOrder,
 } from "./layers";
 import { createMapStack } from "./mapStack";
 import type { MapService } from "./view";
@@ -72,6 +73,46 @@ describe("orderWithLayersOnTop", () => {
 
   it("is just our own order when nothing else is on the stack", () => {
     expect(orderWithLayersOnTop([], MINE)).toEqual(MINE);
+  });
+});
+
+describe("stackOrder", () => {
+  it("puts the catalogue's layers in the catalogue's order, whatever order they arrived in", () => {
+    expect(stackOrder([LAYERS.transformers, LAYERS.availability, LAYERS.buildings], [])).toEqual([
+      LAYERS.availability,
+      LAYERS.buildings,
+      LAYERS.transformers,
+    ]);
+  });
+
+  it("places a module's own layer directly above the one it says it sits above", () => {
+    const claims = [{ id: "buildings-configured", above: LAYERS.buildings }];
+
+    expect(stackOrder([LAYERS.area, LAYERS.buildings, "buildings-configured"], claims)).toEqual([
+      LAYERS.area,
+      LAYERS.buildings,
+      "buildings-configured",
+    ]);
+  });
+
+  it("names every layer on the stack exactly once — a duplicate or a dropped one makes the provider throw", () => {
+    const order = stackOrder([LAYERS.area, "stray", LAYERS.buildings], [{ id: "stray", above: LAYERS.buildings }]);
+
+    expect(order).toHaveLength(3);
+    expect(new Set(order).size).toBe(order.length);
+  });
+
+  it("places a name two modules share only once", () => {
+    const claims = [
+      { id: "shared", above: LAYERS.area },
+      { id: "shared", above: LAYERS.area },
+    ];
+
+    expect(stackOrder([LAYERS.area, "shared"], claims)).toEqual([LAYERS.area, "shared"]);
+  });
+
+  it("appends a layer nothing places rather than dropping it", () => {
+    expect(stackOrder([LAYERS.area, "stray"], [])).toEqual([LAYERS.area, "stray"]);
   });
 });
 

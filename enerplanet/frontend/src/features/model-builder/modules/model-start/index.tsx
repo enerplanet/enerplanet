@@ -32,11 +32,9 @@ export { hold } from "./draft";
 /** The model's resolution in minutes — fixed at 60; any other value is replaced on save. */
 const RESOLUTION = 60;
 
-/** The layer the data-availability overlay goes on — the same overlay the draw step shows. */
-const AVAILABILITY_LAYER = "data-availability";
-
-/** The overlay's colour: the indigo the legacy configurator uses for its "3D city data available" regions. */
-const AVAILABILITY_COLOR = "#6366f1";
+// Re-exported so the frame subscribes to the region list through the module's entry, never by reaching into its
+// files: the frame installs the source and draws the availability base layer from the same list this step picks in.
+export { useRegions } from "./regions";
 
 /** The calendar year scenario dates carry — a non-leap year, so the days line up with the 365-day series. */
 export const SCENARIO_DATE_YEAR = 2023;
@@ -303,28 +301,9 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
     map.fitTo(boundsGeometry(selected.bounds));
   }, [region, map, selected]);
 
-  // Where 3D data is available, drawn while the region is being chosen — the same overlay the draw step shows,
-  // from the same region list. Only the `map` region writes this layer.
-  useEffect(() => {
-    if (region !== "map" || map === undefined) return;
-    map.createLayer(AVAILABILITY_LAYER, { color: AVAILABILITY_COLOR });
-    map.clearLayer(AVAILABILITY_LAYER);
-    const shapes = regions.flatMap((candidate) =>
-      candidate.has3d === true && candidate.boundary != null && candidate.boundary.geometry != null
-        ? [{ type: "Feature" as const, properties: { label: candidate.label }, geometry: candidate.boundary.geometry }]
-        : [],
-    );
-    if (shapes.length === 0) return;
-    map.addFeatures(AVAILABILITY_LAYER, { type: "FeatureCollection", features: shapes });
-  }, [region, map, regions]);
-
-  // The overlay is this module's, so this module takes it off when the step leaves.
-  useEffect(() => {
-    if (region !== "map" || map === undefined) return undefined;
-    return () => {
-      map.removeLayer(AVAILABILITY_LAYER);
-    };
-  }, [region, map]);
+  // Where 3D data is available is the FRAME's base layer now (`LAYERS.availability`, drawn from this same region
+  // list when the map is created), so this step draws no part of it. That is the point: it is what the user judges
+  // a region against, so it has to be on the map while they are choosing, and to still be there afterwards.
 
   // ── map: framing the chosen region and the availability overlay are the whole work (above); nothing renders.
   if (region === "map") return null;

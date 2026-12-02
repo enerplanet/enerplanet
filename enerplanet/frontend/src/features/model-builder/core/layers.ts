@@ -48,6 +48,39 @@ export function isCatalogueLayer(id: string): id is LayerId {
 }
 
 /**
+ * The whole stack, bottom to top, as the catalogue orders it: `present` placed by `LAYER_ORDER`, and every
+ * layer a module brought itself placed directly above the layer its own claim says it sits above.
+ *
+ * The frame sets this, so the order stops depending on which step drew last — which was the real rule before,
+ * since the only other caller of `setLayerOrder` appended its own layers on top.
+ *
+ * Total by construction: a layer on the stack that neither the catalogue nor a claim places is appended rather
+ * than dropped, because `setLayerOrder` requires EVERY layer named exactly once and dropping one throws.
+ */
+export function stackOrder(present: readonly string[], claims: readonly LayerClaim[]): string[] {
+  const order: string[] = LAYER_ORDER.filter((id) => present.includes(id));
+
+  for (const claim of claims) {
+    // A name two modules share is allowed (they are never mounted together), so a layer is placed once.
+    if (isCatalogueLayer(claim.id) || !present.includes(claim.id) || order.includes(claim.id)) continue;
+    const anchor = claim.above === undefined ? -1 : order.indexOf(claim.above);
+    // No anchor — a claim the contract has already refused — goes on top: a module's own annotation hiding
+    // under a base layer is the worse failure of the two.
+    order.splice(anchor === -1 ? order.length : anchor + 1, 0, claim.id);
+  }
+
+  for (const id of present) if (!order.includes(id)) order.push(id);
+  return order;
+}
+
+/**
+ * The base layer's colour: the indigo the legacy configurator uses for its "3D city data available" regions.
+ * It lives here because the FRAME draws this layer at map creation, while a module may still label what it
+ * shows — the two must not be able to disagree about what the overlay looks like.
+ */
+export const AVAILABILITY_COLOR = "#6366f1";
+
+/**
  * One layer a module draws on. A catalogue name needs nothing more; a layer of the module's own has to say
  * what it sits above, so the stack stays deterministic however many modules are placed.
  */
