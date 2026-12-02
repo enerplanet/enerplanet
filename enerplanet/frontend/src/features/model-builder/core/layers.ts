@@ -115,13 +115,4 @@ export function setFeatures(
   map.addFeatures(id, collection);
 }
 
-/**
- * The whole order with `mine` on top of everything else, every other layer keeping its place beneath.
- *
- * A module never sets the order to *just* its own layers: the stack holds what other steps drew, and naming a
- * partial list is an error the provider raises. It is also not the module's business to decide the order —
- * this helper plus the declaration is all it does, and the frame takes it over completely.
- */
-export function orderWithLayersOnTop(current: readonly string[], mine: readonly string[]): string[] {
-  return [...current.filter((layer) => !mine.includes(layer)), ...mine];
-}
+

@@ -10,7 +10,6 @@ import type { FC } from "react";
 import {
   defineModule,
   LAYERS,
-  orderWithLayersOnTop,
   type BuilderModule,
   type ModelData,
   type ModuleCtx,
@@ -182,7 +181,10 @@ type GridMap = Pick<
 /** The four collections that reach the map, gathered in one object so the draw names what it draws. */
 type Collections = Partial<Record<ProducedPort, GeoJSON.FeatureCollection | undefined>>;
 
-/** Put the four collections on the map. Its own function taking the map control, so a test can run it. */
+/** Put the four collections on the map. Its own function taking the map control, so a test can run it.
+ *
+ *  It sets no order: the FRAME does, from the catalogue (`stackOrder`), after drawing every module — so the grid's
+ *  layers land where `LAYER_ORDER` puts them whatever order they were created in. */
 export function drawGrid(map: GridMap, collections: Collections): void {
   const mine = gridLayers();
 
@@ -199,9 +201,6 @@ export function drawGrid(map: GridMap, collections: Collections): void {
       map.addFeatures(layer, collection);
     }
   }
-
-  // Bottom-to-top: buildings under cables under transformers; ours go last, other layers keep their place beneath.
-  map.setLayerOrder(orderWithLayersOnTop(map.getLayerOrder(), mine));
 }
 
 const Component: FC<ModuleViewProps> = ({ region, data }) => {

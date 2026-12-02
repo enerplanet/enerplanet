@@ -10,7 +10,6 @@ import {
   LAYER_ORDER,
   LAYERS,
   isCatalogueLayer,
-  orderWithLayersOnTop,
   ownedLayers,
   setFeatures,
   stackOrder,
@@ -56,23 +55,6 @@ describe("the layer catalogue", () => {
     const claims = [{ id: LAYERS.area }, { id: "roof-potential", above: LAYERS.buildings }];
     expect(ownedLayers({ layers: claims })).toEqual(["area-draw-polygons", "roof-potential"]);
     expect(ownedLayers({})).toEqual([]);
-  });
-});
-
-describe("orderWithLayersOnTop", () => {
-  const AREA = LAYERS.area;
-  const MINE: readonly string[] = [LAYERS.buildings, LAYERS.cables, LAYERS.mvCables, LAYERS.transformers];
-
-  it("keeps another module's layer, with ours on top", () => {
-    expect(orderWithLayersOnTop([AREA], MINE)).toEqual([AREA, ...MINE]);
-  });
-
-  it("does not name our own layers twice when they are already on the stack", () => {
-    expect(orderWithLayersOnTop([MINE[0] as string, AREA, MINE[3] as string], MINE)).toEqual([AREA, ...MINE]);
-  });
-
-  it("is just our own order when nothing else is on the stack", () => {
-    expect(orderWithLayersOnTop([], MINE)).toEqual(MINE);
   });
 });
 
