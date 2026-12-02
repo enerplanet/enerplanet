@@ -507,6 +507,27 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
   }, [endBlock, mode.kind, session.flow, session.store, storeVersion, workflow]);
 
   /**
+   * The map is a projection of the store, so the FRAME draws it — one reconcile, on every change, over the whole
+   * flow rather than only the module on screen.
+   *
+   * This is the rule the load path used to special-case: a step that draws is drawn whether or not the frame is
+   * looking at it. It matters the moment the walk moves on — `weather` declares no `map` region at all, and
+   * `building-configurator` does not own the buildings layer, it only makes a layer it did not fill clickable.
+   * Deduped by module id, because a flow places the same module more than once (the variant block) and one layer
+   * does not want drawing twice.
+   */
+  useEffect(() => {
+    if (mode.kind !== "workflow") return;
+    const data = session.store.data;
+    const drawn = new Set<string>();
+    for (const node of flow) {
+      if (drawn.has(node.moduleId)) continue;
+      drawn.add(node.moduleId);
+      workflow.registry[node.moduleId]?.draw?.(map, data);
+    }
+  }, [flow, map, mode.kind, session.store, storeVersion, workflow.registry]);
+
+  /**
    * The fork's own session (`variantSession.ts`): committing `modelId` is the switch, so the shell writes
    * the copy's row once.
    */
