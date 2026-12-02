@@ -10,8 +10,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   defineModule,
   fingerprint,
+  LAYERS,
   setContinueReady,
   clearContinueReady,
+  setFeatures,
   type BuilderModule,
   type Coordinates,
   type ModelData,
@@ -27,11 +29,10 @@ import { useAvailability } from "./availability";
 export { setAvailabilitySource } from "./availability";
 export type { AvailabilitySource, AvailableArea } from "./availability";
 
-/** The layer the drawn area goes on. The module names it, which is how the service works. */
-const AREA_LAYER = "area-draw-polygons";
-
-/** The layer the data-availability overlay goes on — created before `AREA_LAYER`, so the drawn area reads on top. */
-const AVAILABILITY_LAYER = "data-availability";
+// The drawn area goes on the catalogue's area layer — this module named it in `layers` below. The availability
+// overlay is the frame's own base layer (`LAYERS.availability`): this module still draws it here, but drawing it
+// once at map creation is the frame's job in the next step of this refactor.
+const AVAILABILITY_LAYER = LAYERS.availability;
 
 /** The overlay's colour: the indigo the legacy configurator uses for its "3D city data available" regions. */
 const AVAILABILITY_COLOR = "#6366f1";
@@ -67,6 +68,18 @@ export function areaGeometry(rings: Coordinates | undefined): GeoJSON.MultiPolyg
   const drawn = (rings ?? []).filter((ring) => ring.length >= 3);
   if (drawn.length === 0) return undefined;
   return { type: "MultiPolygon", coordinates: drawn.map((ring) => [ring]) } as GeoJSON.MultiPolygon;
+}
+
+/** The drawn rings as the one FeatureCollection the area layer takes. */
+function ringsCollection(rings: Coordinates): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: rings.map((ring) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: { type: "Polygon" as const, coordinates: [ring] },
+    })),
+  };
 }
 
 /** Whether anything downstream of the area exists to lose. The grid is what `coordinates` feeds. */
@@ -118,6 +131,17 @@ const module = defineModule({
   seal: "per-commit",
 
   layout: ["sidebar", "map"],
+
+  // The one layer this module draws on, and the one that takes clicks — the area is what the user works on.
+  layers: [{ id: LAYERS.area }],
+  interactive: LAYERS.area,
+
+  // What this module puts on the map. Pure, so a host can draw it whenever the store moves rather than only while
+  // this module happens to be mounted. It draws the DRAFT, not `data.coordinates`: what is on the map is what has
+  // been drawn so far, applied or not.
+  draw: (map) => {
+    setFeatures(map, LAYERS.area, ringsCollection(getDraft()));
+  },
 
   run: (ctx) => {
     // The commit is the frame's continue: what lands is the draft the card holds, read at the press. The draft
@@ -211,19 +235,9 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
   // What is drawn is on the map — the draft, not the applied area. Only the `map` region does this.
   useEffect(() => {
     if (region !== "map" || map === undefined) return;
-    map.createLayer(AREA_LAYER);
-    map.clearLayer(AREA_LAYER);
-    if (draft.length === 0) return;
-    map.addFeatures(AREA_LAYER, {
-      type: "FeatureCollection",
-      features: draft.map((ring) => ({
-        type: "Feature",
-        properties: {},
-        geometry: { type: "Polygon" as const, coordinates: [ring] },
-      })),
-    });
-    map.setInteractiveLayer(AREA_LAYER);
-  }, [map, region, draft]);
+    module.draw?.(map, data);
+    map.setInteractiveLayer(LAYERS.area);
+  }, [map, region, data, draft]);
 
   // Where the model is, framed once, when its area first exists. Only the `map` instance does this.
   const framed = useRef(false);
@@ -235,11 +249,12 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
     map.fitTo(area);
   }, [map, region, data.coordinates]);
 
-  /** The layer is this module's, so this module takes it off when it leaves. */
+  /** The drawn area is this module's, so this module takes it off when it leaves. The availability overlay goes
+   *  with it for now, since this module is still what draws it — the frame owns that layer in the next step. */
   useEffect(() => {
     if (region !== "map" || map === undefined) return undefined;
     return () => {
-      map.removeLayer(AREA_LAYER);
+      map.removeLayer(LAYERS.area);
       map.removeLayer(AVAILABILITY_LAYER);
     };
   }, [map, region]);

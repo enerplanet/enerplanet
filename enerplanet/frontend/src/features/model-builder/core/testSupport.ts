@@ -8,6 +8,7 @@
  */
 
 import { createEngine } from "./engine";
+import { isCatalogueLayer } from "./layers";
 import { declaredPorts, requiredPorts, REGIONS, type Module, type ValidationIssue } from "./module";
 import type { PortKey } from "./ports";
 import { createStore, type Store } from "./store";
@@ -59,6 +60,8 @@ export function contractIssues(entry: ModuleUnderTest): ContractIssue[] {
     if (!REGIONS.includes(region)) issues.push(`layout names an unknown region "${region}"`);
   }
 
+  issues.push(...layerContractIssues(module));
+
   // A port key that does not exist is a compile error at the definition site, so it is not checked here.
 
   return issues;
@@ -77,6 +80,37 @@ function affectIssues(module: Module, declared: ReadonlySet<PortKey>): ContractI
         issues.push(`affect declares an output "${output}" that params never lists`);
       }
     }
+  }
+
+  return issues;
+}
+
+/**
+ * Every layer claim the catalogue cannot place, and every interactive layer the module does not draw.
+ *
+ * A module may use a `LAYERS` name freely. A name of its own is allowed only with an `above`: without one,
+ * nothing decides where it sits and two modules could fight over the stack.
+ */
+function layerContractIssues(module: Module): ContractIssue[] {
+  const issues: ContractIssue[] = [];
+  const claimed = new Set<string>();
+
+  for (const claim of module.layers ?? []) {
+    claimed.add(claim.id);
+    if (isCatalogueLayer(claim.id)) continue;
+    if (claim.above === undefined || claim.above.trim().length === 0) {
+      issues.push(`layer "${claim.id}" is not in the catalogue and names nothing to sit above`);
+    }
+  }
+
+  // An interactive layer has to be one this module draws on: otherwise it takes clicks off someone else's.
+  if (module.interactive !== undefined && !claimed.has(module.interactive)) {
+    issues.push(`interactive names "${module.interactive}" that layers never claims`);
+  }
+
+  // A draw with nowhere to draw is a declaration a host cannot honour.
+  if (module.draw !== undefined && claimed.size === 0) {
+    issues.push("the module declares a draw() but no layers for it to draw on");
   }
 
   return issues;

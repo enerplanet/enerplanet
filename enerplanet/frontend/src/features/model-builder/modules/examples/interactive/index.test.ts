@@ -5,6 +5,7 @@ import {
   createEngine,
   createStore,
   defineModule,
+  LAYERS,
   MissingRequiredPorts,
   PortWriteRejected,
   REGIONS,
@@ -37,6 +38,17 @@ describe("the example module's declaration", () => {
   it("presents every slot the frame offers — it is the demonstration of the frame", () => {
     // Declares all four slots, so it must keep covering any slot the host grows.
     expect([...exampleInteractive.module.layout].sort()).toEqual([...REGIONS].sort());
+  });
+
+  it("claims a layer of its own, above the catalogue's area — the name-your-own-layer lesson", () => {
+    // Not a catalogue name: the module brings `example-area` and must say what it sits above. The ring is what takes clicks.
+    expect(exampleInteractive.module.layers).toEqual([{ id: "example-area", above: LAYERS.area }]);
+    expect(exampleInteractive.module.interactive).toBe("example-area");
+  });
+
+  it("declares a draw for that layer — the map is a projection of the store, not an imperative sequence", () => {
+    // A pure `draw` the frame may call whenever the store moves; the imperative layer calls are gone.
+    expect(exampleInteractive.module.draw).toBeTypeOf("function");
   });
 
   it("declares how its work reaches the log: per-commit, because its ports are independent", () => {

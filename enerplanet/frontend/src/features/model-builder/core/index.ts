@@ -8,6 +8,7 @@
 
 export * from "./ports";
 export * from "./module";
+export * from "./layers";
 export * from "./view";
 export * from "./errors";
 export * from "./diff";

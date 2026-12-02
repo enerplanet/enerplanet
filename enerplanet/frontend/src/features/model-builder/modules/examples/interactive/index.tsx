@@ -5,9 +5,12 @@
  * region. Scaffold a new module from it: `node src/features/model-builder/scripts/new-module.mjs <id> "label"`.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   defineModule,
+  fingerprint,
+  LAYERS,
+  setFeatures,
   type BuilderModule,
   type ModelData,
   type ModuleCtx,
@@ -23,7 +26,7 @@ type Ring = [number, number][];
 /** The resolutions a building model is usually drawn at, in minutes. */
 const RESOLUTIONS = [1, 5, 15, 30, 60] as const;
 
-/** The layer this module puts its ring on — the module names it, which is how the service works. */
+/** The layer this module puts its ring on. A name of the module's OWN — so `layers` must say what it sits above. */
 const AREA_LAYER = "example-area";
 
 /** The module's own model: values its regions have collected, keyed by the node they were collected for. */
@@ -44,6 +47,54 @@ function takeHeld(): Partial<ModelData> {
   held.values = {};
   held.nodeId = null;
   return values;
+}
+
+/**
+ * The ring the map shows before the store holds it — what the user has drawn, committed or not. Module-level, not
+ * React state, because `draw` is pure and reads it with no render; the map region subscribes so a change repaints.
+ * A node change empties it (the effect below), so one node's ring never lingers onto another's map.
+ */
+let draft: Ring = [];
+const draftListeners = new Set<() => void>();
+
+/** The ring on the map right now. `draw` reads this, never `data.coordinates`, which lags the button. */
+export function getDraft(): Ring {
+  return draft;
+}
+
+/** Replace the draft ring, notifying only on a real change — so a redraw cannot loop on an identical value. */
+export function setDraft(next: Ring): void {
+  if (fingerprint(next) === fingerprint(draft)) return;
+  draft = next;
+  for (const listener of [...draftListeners]) listener();
+}
+
+/** The shape `useSyncExternalStore` wants, so the map region repaints when the draft changes. */
+function subscribeDraft(listener: () => void): () => void {
+  draftListeners.add(listener);
+  return () => {
+    draftListeners.delete(listener);
+  };
+}
+
+/** The draft ring, read by the module's `draw` and its map region alike. */
+function useDraft(): Ring {
+  return useSyncExternalStore(subscribeDraft, getDraft);
+}
+
+/** The draft ring as the one FeatureCollection the layer takes, or `undefined` while it is not yet a polygon. */
+function ringCollection(ring: Ring): GeoJSON.FeatureCollection | undefined {
+  if (ring.length < 3) return undefined;
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature" as const,
+        properties: {},
+        geometry: { type: "Polygon" as const, coordinates: [ring] },
+      },
+    ],
+  };
 }
 
 /** The model needs a name — asked of any projection, so `validate()` and the review panel agree. */
@@ -89,6 +140,15 @@ const module = defineModule({
   // Every slot the frame offers. A module that declares nothing is headless — that is how an `auto` node renders nothing.
   layout: ["sidebar", "map", "bottom", "overlay"],
 
+  // A layer of the module's OWN — not a catalogue name — so it must say what it sits above. The ring is what the
+  // user works on here, so this is the layer that takes clicks while the step is focused.
+  layers: [{ id: AREA_LAYER, above: LAYERS.area }],
+  interactive: AREA_LAYER,
+
+  // What the module puts on the map: the DRAFT ring, not `data.coordinates` — the map shows what has been drawn,
+  // committed or not. Pure, so the frame can redraw it whenever the store moves.
+  draw: (map) => setFeatures(map, AREA_LAYER, ringCollection(getDraft())),
+
   run: (ctx) => {
     const collected = takeHeld();
     const proposed: Partial<ModelData> = {};
@@ -131,15 +191,25 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map, 
   const [typedName, setTypedName] = useState<string | null>(null);
   const [typedResolution, setTypedResolution] = useState<number | null>(null);
   const [points, setPoints] = useState<Ring>([]);
+  // The map's copy of the ring lives outside React so the module's pure `draw` can read it; this subscribes for repaints.
+  const draft = useDraft();
 
-  // A node change drops the held values and clears what was collected locally; the layer goes with it (`removeLayer` is idempotent).
+  // A node change drops the held values and what was collected locally, and empties the map's copy of the ring —
+  // the layer itself is the frame's to clear, through `draw`.
   useEffect(() => {
-    map?.removeLayer(AREA_LAYER);
+    setDraft([]);
     hold(nodeId, {});
     setTypedName(null);
     setTypedResolution(null);
     setPoints([]);
-  }, [nodeId, map]);
+  }, [nodeId]);
+
+  // What is drawn is on the map — the draft, not the applied area. Only the `map` region does this.
+  useEffect(() => {
+    if (region !== "map" || map === undefined) return;
+    module.draw?.(map, data);
+    map.setInteractiveLayer(AREA_LAYER);
+  }, [map, region, data, draft]);
 
   // ── bottom: module status. Intrinsic height on purpose — its box is a cap; each port says whether the store holds it.
   if (region === "bottom") {
@@ -180,13 +250,11 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map, 
       const ring = asRing();
       const area = { type: "Polygon" as const, coordinates: [ring] };
 
+      // The draft is what the map shows; `hold` is what `run()` commits. The ring is on the map before the store holds it.
+      setDraft(ring);
       hold(nodeId, { coordinates: [ring] });
 
-      // Four separate calls, the shape of the service: name a layer, empty it, put the geometry on it, make it interactive.
-      map?.createLayer(AREA_LAYER);
-      map?.clearLayer(AREA_LAYER);
-      map?.addFeatures(AREA_LAYER, area);
-      map?.setInteractiveLayer(AREA_LAYER);
+      // The camera is the component's, not a layer's, so framing stays here; the layer itself is `draw`'s.
       map?.fitTo(area);
 
       void run().finally(() => setPoints([]));
@@ -194,7 +262,8 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map, 
 
     const clear = (): void => {
       setPoints([]);
-      map?.clearLayer(AREA_LAYER);
+      // Emptying the draft takes the ring off the map without touching the store.
+      setDraft([]);
     };
 
     return (

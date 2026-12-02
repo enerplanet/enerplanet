@@ -6,7 +6,9 @@
  * back through `commit`. It never holds state and never imports another module.
  */
 
+import type { LayerClaim } from "./layers";
 import type { ModelData, PortKey } from "./ports";
+import type { MapService } from "./view";
 
 /** Layout regions a module's UI may mount into. */
 export type Region = "sidebar" | "bottom" | "overlay" | "map";
@@ -83,6 +85,19 @@ export interface Module {
   auto?: boolean;
   /** Headless execution — how auto nodes run without rendering anything. */
   run?(ctx: ModuleCtx): void | Promise<void>;
+  /**
+   * The map layers this module draws on. A `LAYERS` name needs nothing more; a name of the module's own must
+   * say what it sits above, so the stack stays deterministic however many modules a flow places.
+   */
+  layers?: readonly LayerClaim[];
+  /** Which of its layers takes clicks while this module is the focused step. Only one layer is interactive. */
+  interactive?: string;
+  /**
+   * Draw the module's layers from the store. **Pure** — no React, no effects, no `nodeId` — so a host may call
+   * it whenever the store changes rather than only while the module happens to be mounted. Same projection in,
+   * same map out; that is what makes the map a projection of the store instead of a record of its own.
+   */
+  draw?(map: MapService, data: Readonly<ModelData>): void;
   /** The module's own completeness gate: is the work finished, judged by the module itself. */
   validate?(ctx: ValidationCtx): readonly ValidationIssue[];
 }

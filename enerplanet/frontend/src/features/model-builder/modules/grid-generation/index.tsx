@@ -6,9 +6,11 @@
  * `sidebar`, `bottom`.
  */
 
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import {
   defineModule,
+  LAYERS,
+  orderWithLayersOnTop,
   type BuilderModule,
   type ModelData,
   type ModuleCtx,
@@ -27,14 +29,23 @@ export type { GridEngine, GridRequest, GridResult } from "./engine";
 const PRODUCED = ["buildings", "transformers", "lines", "mvLines", "grids"] as const;
 type ProducedPort = (typeof PRODUCED)[number];
 
-/** The layers the grid goes on, each named after the port it holds; ordered bottom to top as written. `grids` is a list, not geometry. */
-const LAYERS: Readonly<Record<ProducedPort, string | null>> = {
-  buildings: "buildings",
-  lines: "lines",
-  mvLines: "mvLines",
-  transformers: "transformers",
+/**
+ * Which catalogue layer each produced port goes on, bottom to top as written. The names come from `LAYERS`
+ * (`core/layers.ts`) rather than from here: the catalogue is what keeps two modules off each other's layer.
+ * `grids` is a list, not geometry, so it has no layer.
+ */
+const LAYER_OF: Readonly<Record<ProducedPort, string | null>> = {
+  buildings: LAYERS.buildings,
+  lines: LAYERS.cables,
+  mvLines: LAYERS.mvCables,
+  transformers: LAYERS.transformers,
   grids: null,
 };
+
+/** The catalogue layers this module draws on, bottom to top. */
+function gridLayers(): string[] {
+  return Object.values(LAYER_OF).filter((layer): layer is string => layer !== null);
+}
 
 /** The buildings in play stand up in the highlight blue, all at a uniform height. */
 const BUILDINGS_EXTRUSION: LayerExtrusion = { fallback: 8, color: "#3b82f6" };
@@ -74,12 +85,6 @@ export function needsConfirmation(data: Readonly<ModelData>): boolean {
   return hasGrid || hasDerivedWork;
 }
 
-/** The whole layer order with ours on top — a list of only our layers throws while another module's is mounted. */
-export function layerOrderFor(current: readonly string[]): string[] {
-  const mine = Object.values(LAYERS).filter((layer): layer is string => layer !== null);
-  return [...current.filter((layer) => !mine.includes(layer)), ...mine];
-}
-
 const module = defineModule({
   id: "grid-generation",
   name: "Grid generation",
@@ -108,6 +113,24 @@ const module = defineModule({
   // An automatic step: arriving here IS the run. There is no forward action to press, so the frame offers no
   // Continue — the walker runs it once, and again only if something upstream pruned the grid it made.
   auto: true,
+
+  // The layers the grid goes on — all from the catalogue: this module brought no name of its own.
+  layers: [
+    { id: LAYERS.buildings },
+    { id: LAYERS.cables },
+    { id: LAYERS.mvCables },
+    { id: LAYERS.transformers },
+  ],
+
+  // What the module puts on the map, as a pure function of the store — so a host can draw from the store
+  // whenever it changes rather than only while this module happens to be mounted.
+  draw: (map, data) =>
+    drawGrid(map, {
+      buildings: data.buildings,
+      transformers: data.transformers,
+      lines: data.lines,
+      mvLines: data.mvLines,
+    }),
 
   layout: ["map", "sidebar", "bottom"],
 
@@ -161,15 +184,15 @@ type Collections = Partial<Record<ProducedPort, GeoJSON.FeatureCollection | unde
 
 /** Put the four collections on the map. Its own function taking the map control, so a test can run it. */
 export function drawGrid(map: GridMap, collections: Collections): void {
-  const mine = Object.values(LAYERS).filter((layer): layer is string => layer !== null);
+  const mine = gridLayers();
 
   // Every layer first, then the features: a redraw mid-draw would paint only the part of the grid declared so far.
   for (const layer of mine) {
-    map.createLayer(layer, layer === LAYERS.buildings ? { extrusion: BUILDINGS_EXTRUSION } : undefined);
+    map.createLayer(layer, layer === LAYER_OF.buildings ? { extrusion: BUILDINGS_EXTRUSION } : undefined);
     map.clearLayer(layer);
   }
 
-  for (const [port, layer] of Object.entries(LAYERS) as [ProducedPort, string | null][]) {
+  for (const [port, layer] of Object.entries(LAYER_OF) as [ProducedPort, string | null][]) {
     if (layer === null) continue;
     const collection = collections[port];
     if (collection !== undefined && collection.features.length > 0) {
@@ -178,7 +201,7 @@ export function drawGrid(map: GridMap, collections: Collections): void {
   }
 
   // Bottom-to-top: buildings under cables under transformers; ours go last, other layers keep their place beneath.
-  map.setLayerOrder(layerOrderFor(map.getLayerOrder()));
+  map.setLayerOrder(orderWithLayersOnTop(map.getLayerOrder(), mine));
 }
 
 const Component: React.FC<ModuleViewProps> = ({ region, data, map }) => {
@@ -187,26 +210,17 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, map }) => {
   const missing = issuesFor(data);
   const hasGrid = PRODUCED.some((port) => data[port] !== undefined);
 
-  /** The four collections that actually get drawn, so the layer effect depends on what it draws. `grids` is not geometry. */
-  const collections = useMemo(
-    () =>
-      ({
-        buildings: data.buildings,
-        transformers: data.transformers,
-        lines: data.lines,
-        mvLines: data.mvLines,
-      }) as Partial<Record<ProducedPort, GeoJSON.FeatureCollection | undefined>>,
-    [data.buildings, data.transformers, data.lines, data.mvLines],
-  );
-
   /**
    * The grid on the map. Only the `map` region does this (the module renders once per declared region).
    * Nothing removes these layers: the stack is the host's, and the nodes after this one need to see the grid.
+   *
+   * The call is the module's own declared `draw`, not an inline body: that is what lets the frame take the
+   * invocation over (drawing the whole flow from the store) without the drawing itself changing at all.
    */
   useEffect(() => {
     if (region !== "map" || map === undefined) return;
-    drawGrid(map, collections);
-  }, [region, map, collections]);
+    module.draw?.(map, data);
+  }, [region, map, data]);
 
   // ── bottom: the counts. Intrinsic height on purpose — its box is a cap, not a quota.
   if (region === "bottom") {
