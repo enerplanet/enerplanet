@@ -267,7 +267,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
   const [typedRegion, setTypedRegion] = useState<string | null>(null);
 
   const { regions, loading, failed } = useRegions();
-  const selected = optionFor(regions, data.region);
 
   // The frame can move the session to another node mid-edit. Nothing collected on one node may reach another,
   // so a node change drops the draft and clears what was collected locally.
@@ -283,13 +282,22 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
   const waiting = issuesFor(pending)[0]?.message;
   const ready = waiting === undefined;
 
+  // The region the map frames: the one being CHOSEN, not the one the store holds. `optionFor` returns the option
+  // from the region list itself, so the reference is stable and this effect fires when the selection changes,
+  // not on every render.
+  const selected = optionFor(regions, pending.region);
+
   useEffect(() => {
     if (region !== "sidebar") return undefined;
     setContinueReady(nodeId, ready ? { ready: true } : { ready: false, ...(waiting === undefined ? {} : { waiting }) });
     return () => clearContinueReady(nodeId);
   }, [region, nodeId, ready, waiting]);
 
-  // The map follows the region the model holds — an effect on the stored region, so apply, load and undo all frame it.
+  // The map follows the region being CHOSEN, not the one committed — an effect on the draft laid over the store,
+  // so picking a region frames it into view. Load and undo still frame the stored one, because the draft is empty
+  // then. Framing on the STORE left the map still through the whole choice: every gesture collects now, and the
+  // Continue that commits also leaves the step — so the camera would have moved exactly when the user had stopped
+  // needing it, which is the one moment the availability shading is not worth looking at either.
   useEffect(() => {
     if (region !== "map" || map === undefined || selected === undefined) return;
     map.fitTo(boundsGeometry(selected.bounds));
