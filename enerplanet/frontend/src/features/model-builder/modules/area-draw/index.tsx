@@ -163,6 +163,10 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
   const tRef = useRef(t);
   tRef.current = t;
 
+  // Whether this step is still the one on the map. The canvas belongs to the FRAME and stays mounted, so leaving
+  // has to be said out loud: a capture left armed eats the next click on whatever step the user moved to.
+  const live = useRef(true);
+
   const applied = data.coordinates ?? [];
   const pending = !sameArea(draft, applied);
 
@@ -243,8 +247,8 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
    *
    * A cancelled capture arms again too (Escape is "drop this one, keep drawing", not "stop drawing"), and so does
    * a ring too small to be an area, which is reported. Only a real failure ends the chain: a canvas that is not
-   * there must not be re-armed forever. Leaving the step needs no unwind — the next arm fails on a canvas that is
-   * gone, which is a real failure and ends the chain there.
+   * there must not be re-armed forever. Leaving the step DISARMS instead — the capture is cancelled and the chain
+   * stops — because the canvas belongs to the frame and is still there to eat the next click.
    */
   const drawOnce = async (): Promise<void> => {
     if (map === undefined) {
@@ -273,14 +277,20 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
         return;
       }
     }
-    void drawOnce();
+    if (live.current) void drawOnce();
   };
 
   // Armed on arrival; every later arm comes from the draw itself. Keyed on the canvas so a re-render of the step
-  // does not stack a second chain on top of the one already running.
+  // does not stack a second chain on top of the one already running. Leaving disarms — the canvas is the frame's
+  // and outlives this step, so the pending capture is cancelled rather than left to swallow the next click.
   useEffect(() => {
-    if (region !== "map" || map === undefined) return;
+    if (region !== "map" || map === undefined) return undefined;
+    live.current = true;
     void drawOnce();
+    return () => {
+      live.current = false;
+      map.cancelCapture();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one chain per canvas, extended by its own next link
   }, [region, map]);
 

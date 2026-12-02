@@ -100,6 +100,8 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
     let detach: (() => void) | null = null;
     let cancelled = false;
     let stopCapture: (() => void) | null = null;
+    /** How to interrupt the capture in flight: what makes an armed capture end when its step leaves. */
+    let abortCapture: (() => void) | null = null;
     let hasFitOnce = false;
     const rendered = new Set<string>();
 
@@ -399,6 +401,7 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
           if (active.getLayer(CAPTURE_LAYER)) active.removeLayer(CAPTURE_LAYER);
           if (active.getSource(CAPTURE_SOURCE)) active.removeSource(CAPTURE_SOURCE);
           stopCapture = null;
+          abortCapture = null;
         };
 
         if (!active.getSource(CAPTURE_SOURCE)) {
@@ -426,9 +429,16 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
         active.on("contextmenu", onCaptureContextMenu);
         window.addEventListener("keydown", onKey);
         stopCapture = stop;
+        abortCapture = cancel;
       });
     };
 
+    /** Let go of an armed capture — the module that asked for it is the only one that knows it is unwanted now. */
+    const cancelCapture = (): void => {
+      abortCapture?.();
+    };
+
+    /** Frame this geometry (GeoJSON). A provider that cannot move its camera is not a camera. */
     const fit = (extent: Extent): void => {
       if (map === null) return;
       const [west, south, east, north] = extent;
@@ -487,7 +497,7 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
         };
       }
 
-      const renderer: MapRenderer = { sync, fit, capture };
+      const renderer: MapRenderer = { sync, fit, capture, cancelCapture };
       detach = runtime.attach(renderer);
     };
 
