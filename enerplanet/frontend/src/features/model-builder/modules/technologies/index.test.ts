@@ -77,7 +77,11 @@ describe("technologies's run", () => {
   it("applies a held type to every building, flagged as the user's own choice", async () => {
     holdType(NODE, "pv_supply");
 
-    const { store, error } = await runInScratch({ module: technologies.module, mock: ready() });
+    // The expected-fit heat fill is ON by default now, so turn it off: this case is about the TYPE apply.
+    const { store, error } = await runInScratch({
+      module: technologies.module,
+      mock: { ...ready(), advancedParams: { autoresolve: false } },
+    });
 
     expect(error).toBeUndefined();
     expect(techsOf(store)).toEqual([
@@ -119,8 +123,9 @@ describe("technologies's run", () => {
   });
 
   it("does not assign the same type twice, however often it is asked", async () => {
-    // One store, two runs: a second scratch store would start empty and prove nothing about the dedupe.
-    const store = createStore({ ...ready() });
+    // One store, two runs: a second scratch store would start empty and prove nothing about the dedupe. The
+    // expected-fit heat fill is ON by default, so turn it off — this case is about the dedupe, not the fill.
+    const store = createStore({ ...ready(), advancedParams: { autoresolve: false } });
     const engine = createEngine(store);
 
     holdType(NODE, "pv_supply");
@@ -129,6 +134,25 @@ describe("technologies's run", () => {
     await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
 
     expect(techsOf(store)).toHaveLength(1);
+  });
+
+  it("fills heat for the buildings that need it by DEFAULT, and stops when it is turned off", async () => {
+    // Nothing collected: the expected-fit pass is what this step is FOR, so it runs without being asked.
+    const on = await runInScratch({ module: technologies.module, mock: ready() });
+
+    expect(on.error).toBeUndefined();
+    const filled = techsOf(on.store);
+    expect(filled.length).toBeGreaterThan(0);
+    // Flagged as the module's own estimate, never as the user's choice.
+    expect(filled.every((assignment) => assignment.source === "estimated")).toBe(true);
+
+    // An explicit OFF still wins — persisted, since that is where the toggle writes.
+    const off = await runInScratch({
+      module: technologies.module,
+      mock: { ...ready(), advancedParams: { autoresolve: false } },
+    });
+
+    expect(techsOf(off.store)).toEqual([]);
   });
 });
 

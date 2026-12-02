@@ -33,7 +33,7 @@ import {
   vectorsOfType,
 } from "./catalogue";
 
-/** The setting the autoresolve toggle writes, on the module's behalf. */
+/** The setting the autoresolve toggle writes, on the module's behalf. Absent means ON — see `buildFor`. */
 const AUTORESOLVE = "autoresolve";
 
 /** The module's own model: what its controls collected, and the node they were collected for. It lives here, not
@@ -194,7 +194,10 @@ function projectedTechnologies(data: Readonly<ModelData>): Record<string, TechAs
   const buildings = data.buildings;
   if (buildings === undefined) return next;
   applyToAll(buildings, held.types, next);
-  if ((held.autoresolve ?? data.advancedParams?.[AUTORESOLVE] === true) === true) {
+  // ON unless it has been turned OFF: supplying every building that has heat demand is what this step is for, so
+  // the expected-fit pass is the default rather than an opt-in. An explicit `false` (this toggle, committed) still
+  // wins.
+  if ((held.autoresolve ?? data.advancedParams?.[AUTORESOLVE]) !== false) {
     autoresolveHeat(buildings, data.buildingParams, next);
   }
   return next;
@@ -236,7 +239,7 @@ const module = defineModule({
     // 1. What the user asked for, then 2. the expected-fit fill.
     applyToAll(buildings, collected.types, next);
 
-    const autoresolve = collected.autoresolve ?? advanced?.[AUTORESOLVE] === true;
+    const autoresolve = (collected.autoresolve ?? advanced?.[AUTORESOLVE]) !== false;
     if (autoresolve === true) autoresolveHeat(buildings, params, next);
 
     // The toggle is a setting, so it lives in the settings port — read above, so this rewrite is licensed.
@@ -317,7 +320,7 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId }) => {
   // from a different node cannot show through before the effect above has run.
   const selectedType = held.nodeId === nodeId ? held.types[0] : undefined;
   const typedAutoresolve = held.nodeId === nodeId ? held.autoresolve : null;
-  const autoresolve = typedAutoresolve ?? data.advancedParams?.[AUTORESOLVE] === true;
+  const autoresolve = (typedAutoresolve ?? data.advancedParams?.[AUTORESOLVE]) !== false;
 
   // The types the catalogue actually has products for, in a stable order.
   const types = Array.from(new Set(products.map(productType))).sort();
