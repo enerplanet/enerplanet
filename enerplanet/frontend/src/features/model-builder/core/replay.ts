@@ -31,6 +31,43 @@ export function replayBefore(initial: ModelData, log: readonly Transaction[], re
   return replay(initial, log, revision - 1);
 }
 
+/**
+ * The placement that wrote a port most recently, or `undefined` when no commit ever wrote it (the value came with
+ * the seed).
+ *
+ * A port can be SHARED by two placements of one flow — the variant block re-runs the same modules against the model
+ * it forked, so `memeRun` is written by the original block and again by the variant's — and a complaint about a
+ * port whose current value is someone else's is not this placement's to answer.
+ */
+export function lastWriterOf(log: readonly Transaction[], port: string): string | undefined {
+  for (let index = log.length - 1; index >= 0; index -= 1) {
+    const wrote = log[index].primary.some((op) => op.path.split("/").filter(Boolean)[0] === port);
+    if (wrote) return log[index].node?.id;
+  }
+  return undefined;
+}
+
+/**
+ * The value this placement last wrote to a port — what it left there, whoever holds the port now.
+ *
+ * The other half of `lastWriterOf`. When the port's current value belongs to a later placement, this placement is
+ * held to what IT left rather than to the newer value: its own finished work is still finished work.
+ */
+export function lastValueWrittenBy(
+  log: readonly Transaction[],
+  nodeId: string,
+  port: string,
+): unknown {
+  for (let index = log.length - 1; index >= 0; index -= 1) {
+    const transaction = log[index];
+    if (transaction.node?.id !== nodeId) continue;
+    for (const op of transaction.primary) {
+      if (op.path.split("/").filter(Boolean)[0] === port) return "next" in op ? op.next : undefined;
+    }
+  }
+  return undefined;
+}
+
 /** The placement's own newest commit, or `undefined` when it has none yet. */
 export function lastActionOf(
   log: readonly Transaction[],
