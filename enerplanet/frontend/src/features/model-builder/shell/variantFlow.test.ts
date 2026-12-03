@@ -149,8 +149,10 @@ const REGISTRY: ModuleRegistry = Object.fromEntries(
         { port: "buildingParams", required: true },
         { port: "technologies" },
         { port: "advancedParams" },
+        { port: "demandOverrides" },
       ],
-      ["technologies", "advancedParams"],
+      // It also writes `buildingParams` (heat made heatless) and its `demandOverrides` ledger.
+      ["technologies", "advancedParams", "buildingParams", "demandOverrides"],
       { buildings: ["technologies"], buildingParams: ["technologies"] },
     ),
     stub(

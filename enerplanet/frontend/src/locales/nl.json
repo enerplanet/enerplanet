@@ -3206,7 +3206,15 @@
       "assignAll": "Aan allemaal toewijzen",
       "loading": "Catalogus wordt geladen…",
       "unavailable": "De catalogus is niet bereikbaar; er kunnen geen technologieën worden toegewezen.",
-      "noSelectionHint": "Er wordt één technologie per type op alle gebouwen toegepast. Selectie per gebouw is er nog niet."
+      "add": "Toevoegen",
+      "byBuilding": "Een gebouw configureren",
+      "estimated": "geschat",
+      "heatlessWarning": "Dit gebouw krijgt geen verwarming.",
+      "noneHere": "Nog geen technologieën op dit gebouw.",
+      "resetHeat": "Warmte resetten",
+      "selectType": "Selecteer een technologie…",
+      "slotEmpty": "Klik op een gebouw op de kaart om de technologieën te bewerken.",
+      "noSelectionHint": "Één technologie per type; warmte is beperkt tot één per gebouw."
     },
     "workflows": {
       "title": "Workflows",

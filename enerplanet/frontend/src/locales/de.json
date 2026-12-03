@@ -3229,7 +3229,15 @@
       "assignAll": "Allen zuweisen",
       "loading": "Katalog wird geladen…",
       "unavailable": "Der Katalog ist nicht erreichbar; es können keine Technologien zugewiesen werden.",
-      "noSelectionHint": "Eine Technologie je Typ wird auf alle Gebäude angewendet. Eine Auswahl einzelner Gebäude gibt es noch nicht."
+      "add": "Hinzufügen",
+      "byBuilding": "Ein Gebäude konfigurieren",
+      "estimated": "geschätzt",
+      "heatlessWarning": "Dieses Gebäude wird keine Heizung haben.",
+      "noneHere": "Noch keine Technologien an diesem Gebäude.",
+      "resetHeat": "Heizung zurücksetzen",
+      "selectType": "Technologie auswählen…",
+      "slotEmpty": "Klicke ein Gebäude auf der Karte an, um seine Technologien zu bearbeiten.",
+      "noSelectionHint": "Eine Technologie pro Typ; Wärme ist auf eine pro Gebäude begrenzt."
     },
     "workflows": {
       "title": "Workflows",

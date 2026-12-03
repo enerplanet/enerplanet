@@ -59,6 +59,23 @@ export interface TechAssignment {
 /** How a technology ended up on a building. */
 export type TechSource = "catalogue" | "estimated" | "user";
 
+/**
+ * A demand value a later step overwrote, with the value it replaced — the ledger that lets the step reverse
+ * itself and notice when the demand producer recomputes underneath it.
+ *
+ * `building-demand` owns `buildingParams` and REPLACES the whole heat map on every run, so a bare zero written
+ * into it would be silently wiped by the next demand change. `technologies` keeps this record (`base` = what the
+ * producer last wrote, `overwrite` = what this step wrote instead, e.g. 0 for a building the user made heatless)
+ * and re-applies it: if the current demand no longer equals `overwrite`, the producer has recomputed and `base`
+ * is refreshed from it.
+ */
+export interface DemandOverride {
+  /** The demand the producer (`building-demand`) last wrote. */
+  base: number;
+  /** What the overwriting step wrote instead — `0` for a building made heatless. */
+  overwrite: number;
+}
+
 /** What a household cooks with — the legacy's own union, saved as `config.cookingCarrier`. */
 export type CookingCarrier = "electric" | "gas";
 
@@ -182,6 +199,8 @@ export interface ModelData {
   // demand and technologies — keyed by energy vector
   buildingParams?: Partial<Record<EnergyVector, Record<string, BuildingParams>>>;
   technologies?: Record<string, TechAssignment[]>;
+  /** Demand values `technologies` overwrote (heat made heatless), keyed by building id — the reversal ledger. */
+  demandOverrides?: Record<string, DemandOverride>;
 
   // settings
   advancedParams?: Record<string, unknown>;
