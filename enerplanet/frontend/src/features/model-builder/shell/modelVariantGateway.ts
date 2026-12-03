@@ -151,7 +151,7 @@ function createRequest(original: ModelPayload, copy: FamilyCopy): Record<string,
   };
 }
 
-export const backendModelVariantGateway: ModelVariantGateway = {
+const backendModelVariantGateway: ModelVariantGateway = {
   async createVariant(modelId, name) {
     const originalResponse = await axios.get<ModelEnvelope>(`/models/${modelId}`);
     const original = originalResponse.data?.data;

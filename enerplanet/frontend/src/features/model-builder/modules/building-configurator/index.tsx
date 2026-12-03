@@ -63,7 +63,7 @@ export function holdEdit(osmId: string, edit: BuildingEdit): void {
 }
 
 /** Forget what is pending. The module's run calls this once the edits are committed. */
-export function clearEdits(): void {
+function clearEdits(): void {
   picked = { ...picked, pending: new Map() };
   announce();
 }

@@ -3,7 +3,6 @@
  */
 
 import type { Flow, FlowNode, ModuleRegistry } from "../core/flow";
-import { position } from "../core/position";
 import { isAutoModule } from "../core/module";
 import { runTarget } from "../core/rerun";
 import type { Engine } from "../core/engine";
@@ -42,43 +41,6 @@ export async function runPlacementOf(request: {
   const target = runTarget(placed, store, placement);
   await engine.runModule(module, isAutoModule(module) ? { ...target, auto: true } : target);
   return target.id;
-}
-
-/**
- * Walk forward one interactive step: run the node the session sits on, and keep going while the flow lands on
- * an `auto` node.
- *
- * @returns the placement ids it ran, in order.
- */
-export async function continueStep(request: {
-  flow: Flow;
-  registry: ModuleRegistry;
-  store: Store;
-  engine: Engine;
-}): Promise<string[]> {
-  const { flow, registry, store, engine } = request;
-  const ran: string[] = [];
-
-  for (let guard = 0; guard <= flow.length; guard += 1) {
-    const at = position(flow, registry, store);
-    if (at.complete) break;
-
-    const node = flow[at.index];
-    const module = registry[node.moduleId];
-    if (module === undefined) break;
-
-    await engine.runModule(module, {
-      id: node.id,
-      moduleId: node.moduleId,
-      ...(isAutoModule(module) ? { auto: true } : {}),
-    });
-    ran.push(node.id);
-
-    // An automatic module is not a place anyone can act, so keep walking past it.
-    if (!isAutoModule(module)) break;
-  }
-
-  return ran;
 }
 
 export interface SessionSaveRequest {

@@ -82,12 +82,12 @@ export function missingPorts(module: Module, available: ReadonlySet<PortKey>): P
 }
 
 /** The one predicate: placeable iff nothing required is missing. */
-export function isPlaceable(module: Module, available: ReadonlySet<PortKey>): boolean {
+function isPlaceable(module: Module, available: ReadonlySet<PortKey>): boolean {
   return missingPorts(module, available).length === 0;
 }
 
 /** What a placed node contributes to the available-set — its whole declared surface. */
-export function contributedPorts(module: Module): PortKey[] {
+function contributedPorts(module: Module): PortKey[] {
   return module.params.map((param) => param.port);
 }
 
@@ -154,16 +154,4 @@ export function palette(available: ReadonlySet<PortKey>, registry: ModuleRegistr
   return Object.keys(registry)
     .map((id) => registry[id])
     .filter((module) => module !== undefined && isPlaceable(module, available));
-}
-
-/** Modules that cannot be placed, each with the reason. */
-export function lockedModules(
-  available: ReadonlySet<PortKey>,
-  registry: ModuleRegistry,
-): Array<{ module: Module; missing: PortKey[] }> {
-  return Object.keys(registry)
-    .map((id) => registry[id])
-    .filter((module): module is Module => module !== undefined)
-    .map((module) => ({ module, missing: missingPorts(module, available) }))
-    .filter((entry) => entry.missing.length > 0);
 }

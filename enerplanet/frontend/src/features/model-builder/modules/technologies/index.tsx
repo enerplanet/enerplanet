@@ -54,7 +54,7 @@ function announce(): void {
 }
 
 /** Subscribe to the draft. The shape `useSyncExternalStore` wants, mirroring `core/readiness.ts`. */
-export function subscribeHeld(listener: () => void): () => void {
+function subscribeHeld(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -62,7 +62,7 @@ export function subscribeHeld(listener: () => void): () => void {
 }
 
 /** A change token for `useSyncExternalStore` — the snapshot that says "read the draft again". */
-export function heldVersion(): number {
+function heldVersion(): number {
   return version;
 }
 

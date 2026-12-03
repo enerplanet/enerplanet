@@ -26,11 +26,6 @@ export function replay(
   return data;
 }
 
-/** The projection as it stood immediately before `revision` was sealed (1-based). */
-export function replayBefore(initial: ModelData, log: readonly Transaction[], revision: number): ModelData {
-  return replay(initial, log, revision - 1);
-}
-
 /**
  * The placement that wrote a port most recently, or `undefined` when no commit ever wrote it (the value came with
  * the seed).

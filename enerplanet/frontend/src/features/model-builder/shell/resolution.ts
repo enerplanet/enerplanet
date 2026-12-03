@@ -64,7 +64,7 @@ export function resolveSession(input: ResolutionInput): SessionResolution {
  * ids, since the flow's nodes came from the very document the catalogue is. Matching on the id (not the module)
  * is what keeps a flow that already places `grid-generation` from gaining a second one.
  */
-export function applyTo(flow: Flow, resolution: Resolution, end: Flow): Flow {
+function applyTo(flow: Flow, resolution: Resolution, end: Flow): Flow {
   const held = new Set(flow.map((node) => node.id));
 
   /** The placements the flow does not already hold, in order — each one taken at most once. */

@@ -9,7 +9,6 @@ import {
   type ModelData,
 } from "@model-builder/core";
 import gridGeneration, {
-  needsConfirmation,
   setGridEngine,
   type GridEngine,
   type GridRequest,
@@ -200,18 +199,3 @@ describe("grid-generation's run", () => {
   });
 });
 
-describe("grid-generation's data-loss rule", () => {
-  it("asks nothing of a store that has no grid yet", () => {
-    expect(needsConfirmation(DRAWN)).toBe(false);
-  });
-
-  it("warns when a grid is already there, because generating replaces it", () => {
-    expect(needsConfirmation({ ...DRAWN, buildings: fakeGrid().buildings })).toBe(true);
-  });
-
-  it("warns when demand or technology work stands on the grid that would go", () => {
-    // Regenerating invalidates the work downstream of the grid.
-    expect(needsConfirmation({ ...DRAWN, technologies: { electricity: [] } })).toBe(true);
-    expect(needsConfirmation({ ...DRAWN, buildingParams: { electricity: {} } })).toBe(true);
-  });
-});

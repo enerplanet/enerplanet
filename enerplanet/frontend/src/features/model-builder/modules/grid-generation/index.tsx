@@ -76,14 +76,6 @@ function issuesFor(projection: Readonly<ModelData>): ValidationIssue[] {
   return issues;
 }
 
-/** Whether generating would throw away work: replacing the grid, and the demand/technology work built on it. */
-export function needsConfirmation(data: Readonly<ModelData>): boolean {
-  const hasGrid = PRODUCED.some((port) => data[port] !== undefined);
-  const hasDerivedWork = data.technologies !== undefined || data.buildingParams !== undefined;
-
-  return hasGrid || hasDerivedWork;
-}
-
 const module = defineModule({
   id: "grid-generation",
   name: "Grid generation",
