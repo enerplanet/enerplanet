@@ -135,6 +135,22 @@ describe("technologies's run", () => {
     expect(techsOf(store)[0]).toMatchObject({ techId: "gas_boiler", source: "user" });
   });
 
+  it("accumulates mass-assigned types — a heat chosen for all survives a later Add all", async () => {
+    // Two "Add all" presses in one draft: heat first, then PV. The heat must stay the user's, and auto must not
+    // stack an estimated one on top of it.
+    const store = createStore(ready());
+    const engine = createEngine(store);
+
+    holdType(NODE, "gas_boiler");
+    holdType(NODE, "pv_supply");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(techsOf(store)).toEqual([
+      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "user" },
+      { techId: "pv_supply", outputVector: "electricity", source: "user" },
+    ]);
+  });
+
   it("assigns nothing to a building with no heat demand", async () => {
     holdAutoresolve(NODE, true);
 

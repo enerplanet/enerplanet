@@ -53,8 +53,9 @@ const AUTORESOLVE = "autoresolve";
  *  `run()` is called by the FRAME's continue, which cannot see this component's state. */
 interface Draft {
   nodeId: string | null;
-  /** The mass-assign type, applied to every building ("Add all"). */
-  bulkType: string | null;
+  /** The mass-assign types, each applied to every building ("Add all"); adding accumulates rather than replaces,
+   *  so a heat chosen for all is not lost when another type is added to all afterwards. */
+  bulkTypes: string[];
   /** The autoresolve toggle, or `null` when the user has not touched it. */
   autoresolve: boolean | null;
   /** The building the sidebar slot is showing (from the map click). */
@@ -71,7 +72,7 @@ interface Draft {
 function blankDraft(nodeId: string | null): Draft {
   return {
     nodeId,
-    bulkType: null,
+    bulkTypes: [],
     autoresolve: null,
     picked: null,
     adds: new Map(),
@@ -112,7 +113,7 @@ function heldVersion(): number {
 function rebind(nodeId: string | null): void {
   const blank = blankDraft(nodeId);
   held.nodeId = blank.nodeId;
-  held.bulkType = blank.bulkType;
+  held.bulkTypes = blank.bulkTypes;
   held.autoresolve = blank.autoresolve;
   held.picked = blank.picked;
   held.adds = blank.adds;
@@ -135,7 +136,7 @@ function clearHeld(nodeId: string): void {
 function takeHeld(): Draft {
   const snapshot: Draft = {
     nodeId: held.nodeId,
-    bulkType: held.bulkType,
+    bulkTypes: [...held.bulkTypes],
     autoresolve: held.autoresolve,
     picked: held.picked,
     adds: new Map(held.adds),
@@ -147,10 +148,11 @@ function takeHeld(): Draft {
   return snapshot;
 }
 
-/** Collect `type` as the mass-assign for `nodeId` — the "Add all" gesture. A new pick replaces the last. */
+/** Collect `type` as a mass-assign for `nodeId` — the "Add all" gesture. Types accumulate: a later "Add all" adds
+ *  to the earlier ones rather than replacing them. */
 export function holdType(nodeId: string, type: string): void {
   bindTo(nodeId);
-  held.bulkType = type;
+  if (!held.bulkTypes.includes(type)) held.bulkTypes = [...held.bulkTypes, type];
   announce();
 }
 
@@ -422,8 +424,8 @@ function applyDraft(data: Readonly<ModelData>, draft: Draft): Applied {
     // 1. the store's own list, 2. the bulk gesture, 3. the expected-fit fill (forced for a reset), then the
     // per-building gestures — removals first, then additions, so a per-building pick has the last word.
     let list = [...(data.technologies?.[osmId] ?? [])];
-    if (draft.bulkType !== null) {
-      const bulk = markFor(draft.bulkType, "user");
+    for (const type of draft.bulkTypes) {
+      const bulk = markFor(type, "user");
       if (bulk !== undefined) list = assign(list, bulk);
     }
     if ((autoresolveOn || reset) && demand > 0 && !hasHeatSupply(list)) {
