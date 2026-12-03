@@ -3207,7 +3207,15 @@
       "assignAll": "Assign to all",
       "loading": "Loading the catalogue…",
       "unavailable": "The catalogue is not reachable; no technologies can be assigned.",
-      "noSelectionHint": "One technology per type is applied to every building. Per-building selection is not available yet."
+      "add": "Add",
+      "byBuilding": "Configure a building",
+      "estimated": "estimated",
+      "heatlessWarning": "This building will have no heating.",
+      "noneHere": "No technologies on this building yet.",
+      "resetHeat": "Reset heat",
+      "selectType": "Select a technology…",
+      "slotEmpty": "Click a building on the map to edit its technologies.",
+      "noSelectionHint": "One technology per type; heat is capped at one per building."
     },
     "workflows": {
       "title": "Workflows",

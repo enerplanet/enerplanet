@@ -4,7 +4,7 @@
  * `map-provider` module).
  */
 
-import type { LayerExtrusion, LayerOptions, MapFeature } from "./view";
+import type { LayerExtrusion, LayerOptions, MapFeature, SymbolOptions } from "./view";
 
 /** An extent as `[west, south, east, north]` — the order the model's `region` uses. */
 export type Extent = [number, number, number, number];
@@ -130,6 +130,15 @@ function sameExtrusion(a: LayerExtrusion | undefined, b: LayerExtrusion): boolea
   );
 }
 
+/** Whether two glyph lanes say the same thing — name, size, background and the glyph-name set. */
+function sameSymbol(a: SymbolOptions | undefined, b: SymbolOptions): boolean {
+  if (a === undefined) return false;
+  if (a.iconFrom !== b.iconFrom || a.size !== b.size || a.background !== b.background) return false;
+  const keys = Object.keys(a.glyphs).sort();
+  const next = Object.keys(b.glyphs).sort();
+  return keys.length === next.length && keys.every((key, index) => key === next[index]);
+}
+
 /** Whether a fresh set of options says the same thing as what is held, so a re-render is not a change. */
 function sameOptions(held: LayerOptions | undefined, next: LayerOptions): boolean {
   if (held === undefined) return false;
@@ -137,6 +146,7 @@ function sameOptions(held: LayerOptions | undefined, next: LayerOptions): boolea
   if (next.color !== undefined && held.color !== next.color) return false;
   if (next.onTop !== undefined && held.onTop !== next.onTop) return false;
   if (next.interactive !== undefined && held.interactive !== next.interactive) return false;
+  if (next.symbol !== undefined && !sameSymbol(held.symbol, next.symbol)) return false;
   return true;
 }
 

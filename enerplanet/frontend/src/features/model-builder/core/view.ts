@@ -36,6 +36,25 @@ export interface LayerExtrusion {
   readonly color: string;
 }
 
+/**
+ * A layer's glyph lane: one small icon per feature, drawn from a named glyph.
+ *
+ * The provider owns *how* a glyph is drawn (a chip rasterised once and cached as a map image); a module owns
+ * *which* glyph a feature shows, by naming a key in `glyphs` from a feature property. Non-interactive by nature —
+ * the interactive layer is a separate declaration.
+ */
+export interface SymbolOptions {
+  /** The feature property whose value names a glyph in `glyphs`. */
+  readonly iconFrom: string;
+  /** Glyph name → the character(s) drawn on the chip (an emoji or a short label); several are laid side by side,
+   *  and the chip shrinks as more are added. */
+  readonly glyphs: Readonly<Record<string, string | readonly string[]>>;
+  /** The chip's size in CSS pixels. Defaults to 24. */
+  readonly size?: number;
+  /** The chip's background colour, or absent for a bare glyph. */
+  readonly background?: string;
+}
+
 /** What a layer is created with. */
 export interface LayerOptions {
   /** Whether this layer starts out accepting clicks. Only one layer is interactive at a time. */
@@ -49,6 +68,8 @@ export interface LayerOptions {
   readonly color?: string;
   /** Render this layer above the interactive one, so an annotation drawn over it stays visible. */
   readonly onTop?: boolean;
+  /** Draw a glyph chip at each feature's point — the layer's icon lane. */
+  readonly symbol?: SymbolOptions;
 }
 
 /**
