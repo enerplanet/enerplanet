@@ -6,7 +6,9 @@
  * back through `commit`. It never holds state and never imports another module.
  */
 
+import type { LayerClaim } from "./layers";
 import type { ModelData, PortKey } from "./ports";
+import type { MapService } from "./view";
 
 /** Layout regions a module's UI may mount into. */
 export type Region = "sidebar" | "bottom" | "overlay" | "map";
@@ -67,6 +69,12 @@ export interface Module {
   name?: string;
   /** The module's whole store surface: what it may read and write. */
   params: readonly Param[];
+  /**
+   * The ports this module's `run()` writes — what it *makes*, as opposed to `params`, which is everything it
+   * may read or write. A chain's production is read from this, so a port a module merely reads is not counted
+   * as produced by it. An entry outside `params` is a contract violation, checked by `contractIssues`.
+   */
+  produces: readonly PortKey[];
   /** Declared influence: which outputs an input can invalidate. */
   affect: Partial<Record<PortKey, readonly PortKey[]>>;
   /** Where its Component mounts when the node is active. */
@@ -77,6 +85,19 @@ export interface Module {
   auto?: boolean;
   /** Headless execution — how auto nodes run without rendering anything. */
   run?(ctx: ModuleCtx): void | Promise<void>;
+  /**
+   * The map layers this module draws on. A `LAYERS` name needs nothing more; a name of the module's own must
+   * say what it sits above, so the stack stays deterministic however many modules a flow places.
+   */
+  layers?: readonly LayerClaim[];
+  /** Which of its layers takes clicks while this module is the focused step. Only one layer is interactive. */
+  interactive?: string;
+  /**
+   * Draw the module's layers from the store. **Pure** — no React, no effects, no `nodeId` — so a host may call
+   * it whenever the store changes rather than only while the module happens to be mounted. Same projection in,
+   * same map out; that is what makes the map a projection of the store instead of a record of its own.
+   */
+  draw?(map: MapService, data: Readonly<ModelData>): void;
   /** The module's own completeness gate: is the work finished, judged by the module itself. */
   validate?(ctx: ValidationCtx): readonly ValidationIssue[];
 }

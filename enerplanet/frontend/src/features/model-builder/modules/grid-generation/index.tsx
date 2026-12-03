@@ -6,9 +6,10 @@
  * `sidebar`, `bottom`.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import type { FC } from "react";
 import {
   defineModule,
+  LAYERS,
   type BuilderModule,
   type ModelData,
   type ModuleCtx,
@@ -27,14 +28,23 @@ export type { GridEngine, GridRequest, GridResult } from "./engine";
 const PRODUCED = ["buildings", "transformers", "lines", "mvLines", "grids"] as const;
 type ProducedPort = (typeof PRODUCED)[number];
 
-/** The layers the grid goes on, each named after the port it holds; ordered bottom to top as written. `grids` is a list, not geometry. */
-const LAYERS: Readonly<Record<ProducedPort, string | null>> = {
-  buildings: "buildings",
-  lines: "lines",
-  mvLines: "mvLines",
-  transformers: "transformers",
+/**
+ * Which catalogue layer each produced port goes on, bottom to top as written. The names come from `LAYERS`
+ * (`core/layers.ts`) rather than from here: the catalogue is what keeps two modules off each other's layer.
+ * `grids` is a list, not geometry, so it has no layer.
+ */
+const LAYER_OF: Readonly<Record<ProducedPort, string | null>> = {
+  buildings: LAYERS.buildings,
+  lines: LAYERS.cables,
+  mvLines: LAYERS.mvCables,
+  transformers: LAYERS.transformers,
   grids: null,
 };
+
+/** The catalogue layers this module draws on, bottom to top. */
+function gridLayers(): string[] {
+  return Object.values(LAYER_OF).filter((layer): layer is string => layer !== null);
+}
 
 /** The buildings in play stand up in the highlight blue, all at a uniform height. */
 const BUILDINGS_EXTRUSION: LayerExtrusion = { fallback: 8, color: "#3b82f6" };
@@ -66,20 +76,6 @@ function issuesFor(projection: Readonly<ModelData>): ValidationIssue[] {
   return issues;
 }
 
-/** Whether generating would throw away work: replacing the grid, and the demand/technology work built on it. */
-export function needsConfirmation(data: Readonly<ModelData>): boolean {
-  const hasGrid = PRODUCED.some((port) => data[port] !== undefined);
-  const hasDerivedWork = data.technologies !== undefined || data.buildingParams !== undefined;
-
-  return hasGrid || hasDerivedWork;
-}
-
-/** The whole layer order with ours on top — a list of only our layers throws while another module's is mounted. */
-export function layerOrderFor(current: readonly string[]): string[] {
-  const mine = Object.values(LAYERS).filter((layer): layer is string => layer !== null);
-  return [...current.filter((layer) => !mine.includes(layer)), ...mine];
-}
-
 const module = defineModule({
   id: "grid-generation",
   name: "Grid generation",
@@ -94,6 +90,7 @@ const module = defineModule({
     { port: "mvLines" },
     { port: "grids" },
   ],
+  produces: [...PRODUCED],
 
   // The broad invalidation, declared honestly: redrawing the area or moving region loses the whole grid.
   affect: {
@@ -103,6 +100,28 @@ const module = defineModule({
 
   // One sealed transaction for the whole run: five ports that only make sense together.
   seal: "at-completion",
+
+  // An automatic step: arriving here IS the run. There is no forward action to press, so the frame offers no
+  // Continue — the walker runs it once, and again only if something upstream pruned the grid it made.
+  auto: true,
+
+  // The layers the grid goes on — all from the catalogue: this module brought no name of its own.
+  layers: [
+    { id: LAYERS.buildings },
+    { id: LAYERS.cables },
+    { id: LAYERS.mvCables },
+    { id: LAYERS.transformers },
+  ],
+
+  // What the module puts on the map, as a pure function of the store — so a host can draw from the store
+  // whenever it changes rather than only while this module happens to be mounted.
+  draw: (map, data) =>
+    drawGrid(map, {
+      buildings: data.buildings,
+      transformers: data.transformers,
+      lines: data.lines,
+      mvLines: data.mvLines,
+    }),
 
   layout: ["map", "sidebar", "bottom"],
 
@@ -154,82 +173,37 @@ type GridMap = Pick<
 /** The four collections that reach the map, gathered in one object so the draw names what it draws. */
 type Collections = Partial<Record<ProducedPort, GeoJSON.FeatureCollection | undefined>>;
 
-/** Put the four collections on the map. Its own function taking the map control, so a test can run it. */
+/** Put the four collections on the map. Its own function taking the map control, so a test can run it.
+ *
+ *  It sets no order: the FRAME does, from the catalogue (`stackOrder`), after drawing every module — so the grid's
+ *  layers land where `LAYER_ORDER` puts them whatever order they were created in. */
 export function drawGrid(map: GridMap, collections: Collections): void {
-  const mine = Object.values(LAYERS).filter((layer): layer is string => layer !== null);
+  const mine = gridLayers();
 
   // Every layer first, then the features: a redraw mid-draw would paint only the part of the grid declared so far.
   for (const layer of mine) {
-    map.createLayer(layer, layer === LAYERS.buildings ? { extrusion: BUILDINGS_EXTRUSION } : undefined);
+    map.createLayer(layer, layer === LAYER_OF.buildings ? { extrusion: BUILDINGS_EXTRUSION } : undefined);
     map.clearLayer(layer);
   }
 
-  for (const [port, layer] of Object.entries(LAYERS) as [ProducedPort, string | null][]) {
+  for (const [port, layer] of Object.entries(LAYER_OF) as [ProducedPort, string | null][]) {
     if (layer === null) continue;
     const collection = collections[port];
     if (collection !== undefined && collection.features.length > 0) {
       map.addFeatures(layer, collection);
     }
   }
-
-  // Bottom-to-top: buildings under cables under transformers; ours go last, other layers keep their place beneath.
-  map.setLayerOrder(layerOrderFor(map.getLayerOrder()));
 }
 
-const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }) => {
+const Component: FC<ModuleViewProps> = ({ region, data }) => {
   const { t } = useTranslation();
-  const [generating, setGenerating] = useState(false);
-  // The first click only warns; the second goes through. Reset whenever the store moves under us.
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const missing = issuesFor(data);
   const hasGrid = PRODUCED.some((port) => data[port] !== undefined);
 
-  /** The four collections that actually get drawn, so the layer effect depends on what it draws. `grids` is not geometry. */
-  const collections = useMemo(
-    () =>
-      ({
-        buildings: data.buildings,
-        transformers: data.transformers,
-        lines: data.lines,
-        mvLines: data.mvLines,
-      }) as Partial<Record<ProducedPort, GeoJSON.FeatureCollection | undefined>>,
-    [data.buildings, data.transformers, data.lines, data.mvLines],
-  );
-
-  // A node change means whatever this module was about to say no longer applies here.
-  useEffect(() => {
-    setConfirming(false);
-    setError(null);
-  }, [nodeId]);
-
-  /**
-   * The grid on the map. Only the `map` region does this (the module renders once per declared region).
-   * Nothing removes these layers: the stack is the host's, and the nodes after this one need to see the grid.
-   */
-  useEffect(() => {
-    if (region !== "map" || map === undefined) return;
-    drawGrid(map, collections);
-  }, [region, map, collections]);
-
-  const generate = (): void => {
-    if (missing.length > 0 || generating) return;
-    // The data-loss step: ask first, and the button says what it will do rather than repeating itself.
-    if (needsConfirmation(data) && !confirming) {
-      setConfirming(true);
-      return;
-    }
-
-    setConfirming(false);
-    setError(null);
-    setGenerating(true);
-    void run()
-      .catch((thrown: unknown) => {
-        setError(thrown instanceof Error ? thrown.message : String(thrown));
-      })
-      .finally(() => setGenerating(false));
-  };
+  // Nothing here draws: the grid is wholly a function of the store, so the FRAME draws it — `BuilderShell`'s
+  // reconcile, over every module the flow places. That is what keeps the grid on the map once the walk moves on
+  // (`weather` declares no `map` region at all, and `building-configurator` only makes this layer clickable).
 
   // ── bottom: the counts. Intrinsic height on purpose — its box is a cap, not a quota.
   if (region === "bottom") {
@@ -312,37 +286,15 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
         </ul>
       )}
 
-      {error !== null && (
-        <p className="shrink-0 rounded-lg border border-destructive bg-destructive/10 p-3 text-sm text-destructive">
-          {t("modelBuilder.grid-generation.failed", "The grid could not be generated: {{reason}}", {
-            reason: error,
-          })}
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={generate}
-        disabled={missing.length > 0 || generating}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {generating
-          ? t("modelBuilder.grid-generation.generating", "Generating…")
-          : confirming
-            ? t("modelBuilder.grid-generation.lossConfirm", "Replace it anyway")
-            : hasGrid
-              ? t("modelBuilder.grid-generation.regenerate", "Regenerate grid")
-              : t("modelBuilder.grid-generation.generate", "Generate grid")}
-      </button>
-
-      {confirming && (
-        <p className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
-          {t(
-            "modelBuilder.grid-generation.loss",
-            "Generating again replaces this grid and discards the demand and technology work built on it.",
-          )}
-        </p>
-      )}
+      {/* No action: arriving here IS the run. The walker generates the grid once, and again only if something
+          upstream pruned it — so there is nothing to press and nothing to confirm, because a re-run only ever
+          happens once the grid it would replace is already gone. */}
+      <p className="shrink-0 text-sm text-muted-foreground">
+        {t(
+          "modelBuilder.grid-generation.autoHint",
+          "This step runs by itself as soon as the area is there.",
+        )}
+      </p>
     </div>
   );
 };

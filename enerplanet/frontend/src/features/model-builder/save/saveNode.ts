@@ -158,6 +158,7 @@ export function createSaveNode(options: SaveNodeOptions): Module {
       { port: "modelId" },
       { port: "saveResult" },
     ],
+    produces: ["modelId", "saveResult"],
     // The configuration this node persists is a real dependency of its outputs: see `PERSISTED_CONFIG`.
     affect: PERSISTED_CONFIG,
     // The sidebar carries the verdict, payload and save action; the status strip carries one line.

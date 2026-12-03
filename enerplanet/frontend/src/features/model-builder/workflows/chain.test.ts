@@ -6,7 +6,7 @@ import { appendModule, appendSubflow, chooseSubflowWorkflow, moveNode, nodeIdFor
 import type { WorkflowNodeDocument } from "./types";
 
 function entry(id: string, name?: string, params: Param[] = []): BuilderModule {
-  const module: Module = { id, name, params, affect: {}, layout: [] };
+  const module: Module = { id, name, params, produces: params.map((p) => p.port), affect: {}, layout: [] };
   return { module, Component: () => null };
 }
 

@@ -22,6 +22,8 @@ export interface MapRenderer {
   fit(extent: Extent): void;
   /** Let the user draw one; rejects when they cancel or the capture is interrupted. */
   capture(kind: "point" | "polygon"): Promise<MapFeature>;
+  /** Interrupt an armed capture, rejecting it as cancelled. A no-op when nothing is armed. */
+  cancelCapture(): void;
 }
 
 export interface HostRuntime {
@@ -53,6 +55,9 @@ export function createHostRuntime(): HostRuntime {
   const service: MapService = {
     requestPoint: () => request("point"),
     requestPolygon: () => request("polygon"),
+
+    /** Nothing is armed before a canvas exists, so there is nothing to let go of. */
+    cancelCapture: () => renderer?.cancelCapture(),
 
     onElementClick(listener) {
       listeners.add(listener);

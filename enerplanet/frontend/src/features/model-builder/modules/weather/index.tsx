@@ -5,9 +5,12 @@
  * a provider slot (`archives.ts`), not an import. `provider: null` means "the server's default archive".
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
+  clearContinueReady,
   defineModule,
+  fingerprint,
+  setContinueReady,
   type BuilderModule,
   type ModelData,
   type ModuleViewProps,
@@ -32,24 +35,61 @@ const ARCHIVE_NAMES: Record<string, string> = {
   "cosmo-rea6": "COSMO-REA6",
 };
 
-/** The module's own model: what its controls have collected, keyed by the node they were collected for. */
-const held: { nodeId: string | null; values: Partial<ModelData> } = { nodeId: null, values: {} };
+/**
+ * The module's own model: what its controls have collected, keyed by the node they were collected for.
+ *
+ * Held outside React and shared by every region, because the frame's continue is what calls `run`: a collected
+ * value that only lived in the component could never be committed. `subscribe`/`getDraft` are the pair
+ * `useSyncExternalStore` wants, which is what lets the panel be controlled by the draft and still re-render.
+ */
+let heldFor: string | null = null;
+let held: Partial<ModelData> = {};
+const listeners = new Set<() => void>();
 
-/** Hold these values for `nodeId`, dropping anything held for a different node. */
+/** What is held, whichever node holds it. */
+function getDraft(): Partial<ModelData> {
+  return held;
+}
+
+/** Replace what is held, notifying only when it actually changed — an unchanged answer must not re-render. */
+function replace(next: Partial<ModelData>): void {
+  if (fingerprint(next) === fingerprint(held)) return;
+  held = next;
+  for (const listener of [...listeners]) listener();
+}
+
+/**
+ * Hold these values for `nodeId`, dropping anything held for a different node. Also the way a node change clears the
+ * draft (`hold(nodeId)`), because collecting is what a node owns and nothing may cross between them.
+ */
 export function hold(nodeId: string, values: Partial<ModelData> = {}): void {
-  if (held.nodeId !== nodeId) {
-    held.values = {};
-    held.nodeId = nodeId;
+  if (heldFor !== nodeId) {
+    heldFor = nodeId;
+    replace({ ...values });
+    return;
   }
-  Object.assign(held.values, values);
+  replace({ ...held, ...values });
 }
 
 /** Take what is held and leave nothing: a hold describes one gesture, not a pending state. */
 function takeHeld(): Partial<ModelData> {
-  const values = held.values;
-  held.values = {};
-  held.nodeId = null;
+  const values = held;
+  heldFor = null;
+  replace({});
   return values;
+}
+
+/** Subscribe to the draft's changes — the shape `useSyncExternalStore` wants. */
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The draft, shared by every region of this module. Re-renders the region when it changes. */
+function useDraft(): Partial<ModelData> {
+  return useSyncExternalStore(subscribe, getDraft);
 }
 
 /** The calendar year an ISO date carries, or undefined when there is no usable date. */
@@ -93,6 +133,7 @@ const module = defineModule({
 
   // What it writes, plus what it reads and may invalidate. `fromDate` is required: it carries a recorded year.
   params: [{ port: "weatherSelection" }, { port: "fromDate", required: true }, { port: "buildingParams" }],
+  produces: ["weatherSelection"],
 
   // The direct edges only; invalidation is transitive. `fromDate` is named because a recorded year comes from the period.
   affect: { weatherSelection: ["buildingParams"], fromDate: ["weatherSelection"] },
@@ -145,41 +186,40 @@ const ChoiceRow: React.FC<{
   </div>
 );
 
-const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId }) => {
+const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId }) => {
   const { t } = useTranslation();
   const { archives } = useArchives();
 
-  /** What the user has picked but not yet committed; a click collects, and one commit hands it all over. */
-  const [typed, setTyped] = useState<WeatherSelection | null>(null);
+  // What the panel has collected and the flow has not committed. In the module draft rather than React state,
+  // because the frame's continue is what calls `run`: a pick that only lived in this component could never be committed.
+  const draft = useDraft();
 
   // A node change drops what was held; the panel shows the store's selection again.
   useEffect(() => {
     hold(nodeId, {});
-    setTyped(null);
   }, [nodeId]);
-
-  // Scenario only. The year mode reads a recorded year from the period and is not supported yet, so the row is gone.
-  if (region !== "sidebar") return null;
 
   const stored = data.weatherSelection ?? DEFAULT_SELECTION;
   /** The selection on screen: what was picked here, or what the model holds. Never both. */
-  const selection = typed ?? stored;
+  const selection = draft.weatherSelection ?? stored;
 
   const archiveNames = Object.keys(archives.archives);
   const shownArchive = selection.provider ?? archives.defaultProvider;
 
-  // The gate reads the store's shape, so the pending selection is handed to it the same way a commit would.
+  // The gate reads the store's shape, so the pending selection is handed to it the same way a commit would. The
+  // frame's continue is what commits it, so the panel publishes its answer instead of rendering its own button.
   const issues = issuesFor({ weatherSelection: selection });
   const ready = issues.length === 0;
+  const waiting = issues[0]?.message;
 
-  /** One gesture, one commit: whatever the panel shows is handed over together, then the session moves on. */
-  const commit = (): void => {
-    hold(nodeId, { weatherSelection: selection });
-    void run().finally(() => {
-      // The store's value takes over again, so a failed run leaves the panel showing the truth.
-      setTyped(null);
-    });
-  };
+  useEffect(() => {
+    if (region !== "sidebar") return undefined;
+    setContinueReady(nodeId, ready ? { ready: true } : { ready: false, ...(waiting === undefined ? {} : { waiting }) });
+    return () => clearContinueReady(nodeId);
+  }, [region, nodeId, ready, waiting]);
+
+  // Scenario only. The year mode reads a recorded year from the period and is not supported yet, so the row is gone.
+  if (region !== "sidebar") return null;
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto">
@@ -199,7 +239,9 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId }) => 
             value: choice,
             label: t(`modelBuilder.weather.scenario.${choice}`),
           }))}
-          onChoose={(choice) => setTyped({ provider: selection.provider, choice: choice as WeatherChoice })}
+          onChoose={(choice) =>
+            hold(nodeId, { weatherSelection: { provider: selection.provider, choice: choice as WeatherChoice } })
+          }
         />
         <p className="text-xs text-muted-foreground">{t("modelBuilder.weather.scenarioHint")}</p>
       </div>
@@ -214,28 +256,16 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId }) => 
             value={shownArchive ?? ""}
             options={archiveNames.map((name) => ({ value: name, label: ARCHIVE_NAMES[name] ?? name }))}
             onChoose={(name) =>
-              setTyped({
-                ...selection,
-                // Choosing the default is choosing "none": the key is omitted on save, so the server default keeps applying.
-                provider: name === archives.defaultProvider ? null : name,
+              hold(nodeId, {
+                weatherSelection: {
+                  ...selection,
+                  // Choosing the default is choosing "none": the key is omitted on save, so the server default keeps applying.
+                  provider: name === archives.defaultProvider ? null : name,
+                },
               })
             }
           />
         </div>
-      )}
-
-      <button
-        type="button"
-        onClick={commit}
-        disabled={!ready}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {t("modelBuilder.weather.continue")}
-      </button>
-
-      {/* A disabled button says what it waits for; the gate's own message. */}
-      {ready ? null : (
-        <p className="shrink-0 text-xs text-muted-foreground">{issues[0]?.message}</p>
       )}
 
       <p className="shrink-0 border-t border-border pt-3 text-xs text-muted-foreground">

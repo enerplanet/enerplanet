@@ -16,6 +16,7 @@ const NODE = (id: string): WorkflowNodeDocument => ({ id, moduleId: id });
 const a = defineModule({
   id: "a",
   params: [{ port: "region" as PortKey }],
+  produces: ["region"],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),
@@ -25,6 +26,7 @@ const a = defineModule({
 const b = defineModule({
   id: "b",
   params: [{ port: "region" as PortKey, required: true }, { port: "coordinates" as PortKey }],
+  produces: ["region", "coordinates"],
   affect: { region: ["coordinates"] },
   layout: [],
   run: (ctx) => {
@@ -37,6 +39,7 @@ const b = defineModule({
 const c = defineModule({
   id: "c",
   params: [{ port: "coordinates" as PortKey, required: true }, { port: "buildings" as PortKey }],
+  produces: ["coordinates", "buildings"],
   affect: { coordinates: ["buildings"] },
   layout: [],
   run: (ctx) => {
@@ -50,6 +53,7 @@ const c = defineModule({
 const d = defineModule({
   id: "d",
   params: [{ port: "buildings" as PortKey, required: true }, { port: "memeRun" as PortKey }],
+  produces: ["buildings", "memeRun"],
   affect: { buildings: ["memeRun"] },
   layout: [],
   auto: true,
@@ -68,6 +72,7 @@ const d = defineModule({
 const e = defineModule({
   id: "e",
   params: [{ port: "memeRun" as PortKey, required: true }, { port: "modelVariant" as PortKey }],
+  produces: ["memeRun", "modelVariant"],
   affect: { memeRun: ["modelVariant"] },
   layout: [],
   run: (ctx) => {
@@ -80,6 +85,7 @@ const e = defineModule({
 const g = defineModule({
   id: "g",
   params: [{ port: "memeRun" as PortKey, required: true }, { port: "modelName" as PortKey }],
+  produces: ["memeRun", "modelName"],
   affect: {},
   layout: [],
   run: (ctx) => {
@@ -147,9 +153,13 @@ describe("the same module at two positions", () => {
     const at = position(flow, registry, store);
 
     expect(store.data.memeRun).toBeDefined();
+    // The shared value is a run still IN FLIGHT, and the module's own verdict says so ("the run is still going").
+    // That is unfinished work, and the port being present does not make it usable — so both copies are stale, and
+    // the session rests on the FIRST one. The same rule is what keeps `run-meme-calliope` on screen, with its own
+    // UI polling, while its run is in flight.
     expect(states.d).toBe("stale");
     expect(states["f/d"]).toBe("stale");
-    // And the frontier is *the first node not done*, so it moves up to the earlier copy.
+    // The frontier is *the first node not done*, so it moves up to the earlier copy.
     expect(at.nodeId).toBe("d");
   });
 });

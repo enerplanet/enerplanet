@@ -3034,12 +3034,6 @@
     "grid-generation": {
       "title": "Das synthetische Netz",
       "description": "Erzeugt Gebäude, Trafos und Kabel aus dem gezeichneten Gebiet.",
-      "generate": "Netz erzeugen",
-      "regenerate": "Netz neu erzeugen",
-      "generating": "Wird erzeugt…",
-      "lossConfirm": "Trotzdem ersetzen",
-      "loss": "Erneutes Erzeugen ersetzt dieses Netz und verwirft die darauf aufbauende Bedarfs- und Technologiearbeit.",
-      "failed": "Das Netz konnte nicht erzeugt werden: {{reason}}",
       "bottom": {
         "none": "Noch kein Netz.",
         "buildings": "Gebäude",
@@ -3050,7 +3044,8 @@
       "map": {
         "title": "Das Netz",
         "empty": "Erzeugen Sie ein Netz, um es hier zu sehen."
-      }
+      },
+      "autoHint": "Dieser Schritt läuft von selbst, sobald das Gebiet vorhanden ist."
     },
     "map-provider": {
       "start": "Start",
@@ -3065,11 +3060,10 @@
       "title": "Gebäudekonfigurator",
       "configured": "{{configured}} von {{total}} Gebäuden konfiguriert",
       "hint": "Klicken Sie ein Gebäude auf der Karte an, um es im Detail zu konfigurieren.",
-      "continue": "Weiter",
       "edited": "{{count}} Gebäude bearbeitet, noch nicht übernommen"
     },
     "area-draw": {
-      "drawAnother": "Weiteres Gebiet zeichnen",
+      "drawing": "Zeichnen…",
       "drawnCount": "Gezeichnet: {{count}}",
       "mapMissing": "Die Karte ist noch nicht bereit — bitte einen Moment warten.",
       "ringTooSmall": "Dieses Polygon hatte keine Fläche, es wurde nichts übernommen.",
@@ -3077,24 +3071,19 @@
       "description": "Zeichnen Sie das Gebiet, in dem das Modell erstellt wird. Ein oder mehrere Polygone — alles Weitere wird darin erzeugt.",
       "mapTitle": "Gebiet",
       "mapHint": "Zeichnen Sie das Gebiet auf der Karte. Klicken setzt Eckpunkte; ein Klick auf die Startmarkierung schließt es, oder ein Rechtsklick. Escape bricht ab.",
-      "draw": "Gebiet zeichnen",
-      "drawing": "Zeichnen…",
+      "availabilityHint": "Schattierte Bereiche haben 3D-Daten verfügbar.",
       "unapplied": "Dieses Gebiet ist noch nicht übernommen.",
       "applied": "Das Gebiet ist übernommen.",
       "polygons": "Gezeichnete Polygone",
       "nothing": "Noch kein Polygon gezeichnet.",
       "polygon": "{{index}}.",
-      "points": "{{count}} Punkte",
       "area": "{{area}} km²",
       "total": "Gesamtfläche",
-      "apply": "Gebiet übernehmen",
       "confirmApply": "Trotzdem übernehmen",
       "confirmBody": "Beim Übernehmen dieses Gebiets wird das bestehende Netz ({{count}} Gebäude) und alles darauf Aufgebaute entfernt.",
       "confirmCancel": "Aktuelles Gebiet behalten",
-      "undo": "Letztes zurücknehmen",
-      "clear": "Alles löschen",
-      "discard": "Änderungen verwerfen",
-      "rulesHint": "Netz, Bedarf und Technologien werden innerhalb dieses Gebiets erzeugt. Eine Änderung entfernt, was auf dem alten aufgebaut ist."
+      "rulesHint": "Netz, Bedarf und Technologien werden innerhalb dieses Gebiets erzeugt. Eine Änderung entfernt, was auf dem alten aufgebaut ist.",
+      "remove": "Dieses Gebiet entfernen"
     },
     "model-start": {
       "title": "Modellstart",
@@ -3103,6 +3092,7 @@
       "period": {
         "label": "Zeitraum",
         "none": "Noch kein Zeitraum gewählt.",
+        "test": "Test (2 Tage)",
         "q1": "Q1",
         "q2": "Q2",
         "q3": "Q3",
@@ -3112,7 +3102,7 @@
       "regionNone": "Region wählen",
       "regionsLoading": "Regionen werden geladen…",
       "regionsUnavailable": "Regionen sind derzeit nicht verfügbar.",
-      "apply": "Übernehmen",
+      "region3d": "3D-Stadtdaten",
       "rulesHint": "Dies ist der Einstiegsknoten: Er benötigt nichts, und alles Nachgelagerte liest, was er anlegt."
     },
     "save": {
@@ -3191,8 +3181,6 @@
       "title": "Modell speichern",
       "description": "Speichert das Modell und die Sitzung, damit es erneut geladen werden kann.",
       "ready": "Alles, was das Modell braucht, ist vorhanden.",
-      "saving": "Speichern…",
-      "save": "Modell speichern",
       "saved": "Gespeichert.",
       "conversion": "model.json",
       "required": "erforderlich",
@@ -3200,7 +3188,8 @@
       "bottom": {
         "ready": "bereit zum Speichern",
         "missing": "{{count}} fehlt"
-      }
+      },
+      "unsaved": "Noch nicht gespeichert"
     },
     "weather": {
       "title": "Wetter",
@@ -3212,7 +3201,6 @@
         "p90": "Hoch (p90)"
       },
       "scenarioHint": "Ein Szenariojahr hat kein eigenes Kalenderjahr; die Modellperiode bestimmt die Daten.",
-      "continue": "Weiter",
       "archiveLabel": "Archiv",
       "noFetchHint": "Hier werden keine Wetterdaten geladen — die Konfiguration verweist auf einen Datensatz, das Backend lädt die Zeitreihe beim Lauf."
     },
@@ -3241,7 +3229,6 @@
       "assignAll": "Allen zuweisen",
       "loading": "Katalog wird geladen…",
       "unavailable": "Der Katalog ist nicht erreichbar; es können keine Technologien zugewiesen werden.",
-      "continue": "Weiter",
       "noSelectionHint": "Eine Technologie je Typ wird auf alle Gebäude angewendet. Eine Auswahl einzelner Gebäude gibt es noch nicht."
     },
     "workflows": {
@@ -3249,6 +3236,7 @@
       "subtitle": "Die Abläufe verfassen, die der Model Builder ausführt",
       "new": "Neuer Workflow",
       "newSubflow": "Neuer Subflow",
+      "newEnd": "Neuer End-Workflow",
       "buildYourOwn": "Eigenes Modul entwickeln",
       "loading": "Workflows werden geladen...",
       "loadError": "Die Workflows konnten nicht geladen werden: {{reason}}",
@@ -3269,7 +3257,8 @@
         "id": "id: {{id}}",
         "create": "Anlegen",
         "cancel": "Abbrechen",
-        "subflowNote": "Ein Subflow ist ein Fragment: Er wird in einen anderen Workflow eingefügt und dort validiert, wo er eingesetzt wird, nicht für sich allein."
+        "subflowNote": "Ein Subflow ist ein Fragment: Er wird in einen anderen Workflow eingefügt und dort validiert, wo er eingesetzt wird, nicht für sich allein.",
+        "endNote": "Der End-Workflow ist das Ende, das jedes aufgelöste Modell ausführt (Speichern → Lauf → Lauf → Ergebnis). Der Builder hängt ihn an, sobald die Invalidierung aufgelöst ist."
       },
       "editor": {
         "addNode": "Knoten hinzufügen",
@@ -3359,7 +3348,6 @@
       "locations": "Ergebnisstandorte",
       "carriers": "Energieträger",
       "link": "Vollständige Ergebnisseite öffnen",
-      "continue": "Weiter",
       "bottom": {
         "loading": "lädt…",
         "noGateway": "kein Ergebnis-Gateway",
@@ -3371,7 +3359,6 @@
       "title": "Modellvariante",
       "description": "Erstellt eine Familienkopie dieses Modells. Die Variante wird ein eigenes gespeichertes Modell, innerhalb der Familie versioniert.",
       "create": "Variante erstellen",
-      "continue": "Weiter",
       "switchedTo": "Diese Seite zeigt jetzt die Variante.",
       "titleLabel": "Titel",
       "idLabel": "Varianten-ID",
@@ -3379,7 +3366,9 @@
       "bottom": {
         "notSet": "noch keine Variante",
         "ready": "Variante {{id}}"
-      }
+      },
+      "nameLabel": "Name der Variante",
+      "waiting": "Erstelle die Variante, um fortzufahren."
     },
     "compare-variant": {
       "title": "Variante vergleichen",
@@ -3395,7 +3384,6 @@
       "noGateway": "Kein Vergleichs-Gateway: Ein Host installiert eines mit setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Noch nicht berechnet.",
       "link": "Vollständige Vergleichsseite öffnen",
-      "continue": "Weiter",
       "bottom": {
         "loading": "lädt…",
         "noGateway": "kein Vergleichs-Gateway",
@@ -3407,6 +3395,16 @@
     },
     "recommended": {
       "title": "Vorgeschlagene nächste Schritte"
+    },
+    "resolution": {
+      "blocked": "Nichts Verfügbares kann {{ports}} liefern — der Ablauf kann hier nicht abschließen.",
+      "adding": "Der Ablauf kann erst abschließen, wenn diese Schritte laufen:",
+      "apply": "Hinzufügen",
+      "dismiss": "Jetzt nicht"
+    },
+    "frame": {
+      "continue": "Weiter",
+      "waiting": "Wartet auf die vorherigen Schritte."
     }
   }
 }

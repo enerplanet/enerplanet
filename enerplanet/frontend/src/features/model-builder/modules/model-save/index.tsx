@@ -2,17 +2,21 @@
  * The `model-save` module — the terminal node, the only one that earns its keep by reporting rather than
  * collecting.
  *
- * It shows whether the model is ready to save, the `model.json` the store would produce (`buildModelPayload`),
- * and the save button. The node comes from `../../save/saveNode.ts`. The session is bound at startup via
- * `bindModelSaveSession`. Regions: `sidebar`, `bottom`.
+ * It shows whether the model is ready to save, the `model.json` the store would produce (`buildModelPayload`), and
+ * how the save went. The save is automatic: this step exists to save, so it does not ask, and the frame's continue
+ * is simply what waits for it to land. The node comes from `../../save/saveNode.ts`. The session is bound at
+ * startup via `bindModelSaveSession`. Regions: `sidebar`, `bottom`.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  clearContinueReady,
+  fingerprint,
   type BuilderModule,
   type ModelData,
   type ModuleViewProps,
   type PortKey,
+  setContinueReady,
   type ValidationIssue,
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
@@ -65,27 +69,41 @@ function describeValue(value: unknown): string {
 
 const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId }) => {
   const { t } = useTranslation();
-  const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Which exact state a save has already been attempted for. A save that keeps failing is a loop, and what the user
+  // needs is to READ the error — so one attempt per distinct state, and a changed input is a new state that earns a
+  // new try.
+  const attempted = useRef<string | null>(null);
 
   const issues: ValidationIssue[] = missingPorts(data);
-  const ready = issues.length === 0;
+  // Ready means "a Continue would save the model as it stands". `saveResult` is one of the ports this node's
+  // `affect` declares, so the invalidator PRUNES it the moment any persisted configuration changes — while
+  // `modelId` deliberately survives. So its presence is exactly "this configuration has been saved", and its
+  // absence is a save still owed. Without this the frame's continue was offered on a model that had never been
+  // saved, and the run steps downstream failed on a model the backend had never been sent.
+  const saved = data.saveResult !== undefined;
+  const ready = issues.length === 0 && saved;
+  const waiting = issues[0]?.message ?? (saved ? undefined : t("modelBuilder.model-save.unsaved"));
 
-  const save = (): void => {
-    setSaving(true);
-    setResult(null);
-    setFailed(false);
-    void run()
-      .then(() => setResult(t("modelBuilder.model-save.saved")))
-      .catch((error: unknown) =>
-        setResult(error instanceof Error ? error.message : String(error)),
-      )
-      .finally(() => {
-        setSaving(false);
-        setFailed(true);
-      });
-  };
+  useEffect(() => {
+    if (region !== "sidebar") return undefined;
+    setContinueReady(nodeId, ready ? { ready: true } : { ready: false, ...(waiting === undefined ? {} : { waiting }) });
+    return () => clearContinueReady(nodeId);
+  }, [region, nodeId, ready, waiting]);
+
+  // The save is automatic. A refusal — this node's own validation, or the backend — is reported and not retried, so
+  // the user reads it rather than watching it flicker; the frame's continue stays disabled throughout, because the
+  // readiness above is false until the save actually lands.
+  useEffect(() => {
+    if (region !== "sidebar" || issues.length > 0 || saved) return;
+    const state = String(fingerprint(data));
+    if (attempted.current === state) return;
+    attempted.current = state;
+    setError(null);
+    void run().catch((thrown: unknown) => {
+      setError(thrown instanceof Error ? thrown.message : String(thrown));
+    });
+  }, [region, issues.length, saved, data, run]);
 
   // ── bottom: one line. Whether this node is what the model is waiting on.
   if (region === "bottom") {
@@ -93,9 +111,11 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId }) => 
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
         <span className="font-medium">{nodeId}</span>
         <span className={ready ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
-          {ready
-            ? t("modelBuilder.model-save.bottom.ready")
-            : t("modelBuilder.model-save.bottom.missing", "{{count}} missing", { count: issues.length })}
+          {issues.length > 0
+            ? t("modelBuilder.model-save.bottom.missing", "{{count}} missing", { count: issues.length })
+            : ready
+              ? t("modelBuilder.model-save.bottom.ready")
+              : t("modelBuilder.model-save.unsaved")}
         </span>
       </div>
     );
@@ -123,20 +143,14 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId }) => 
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={save}
-        disabled={saving}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {saving ? t("modelBuilder.model-save.saving") : t("modelBuilder.model-save.save")}
-      </button>
-
-      {result !== null && (
-        <p className={`shrink-0 text-sm ${failed ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}>
-          {result}
+      {/* No button: the save above is automatic. What is left to say is how it went. */}
+      {saved && (
+        <p className="shrink-0 text-sm text-emerald-600 dark:text-emerald-400">
+          {t("modelBuilder.model-save.saved")}
         </p>
       )}
+
+      {error !== null && <p className="shrink-0 text-sm text-destructive">{error}</p>}
 
       <div className="flex min-h-0 flex-1 flex-col gap-2">
         <h4 className="shrink-0 text-sm font-medium">{t("modelBuilder.model-save.conversion")}</h4>

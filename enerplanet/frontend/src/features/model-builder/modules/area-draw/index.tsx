@@ -8,8 +8,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AVAILABILITY_COLOR,
+  clearContinueReady,
   defineModule,
   fingerprint,
+  LAYERS,
+  setContinueReady,
+  setFeatures,
   type BuilderModule,
   type Coordinates,
   type ModelData,
@@ -20,31 +25,12 @@ import {
 import { useTranslation } from "@spatialhub/i18n";
 import { getDraft, setDraft, useDraft } from "./draft";
 
-/** The layer the drawn area goes on. The module names it, which is how the service works. */
-const AREA_LAYER = "area-draw-polygons";
+// The drawn area goes on the catalogue's area layer — this module named it in `layers` below. The availability
+// overlay is the FRAME's base layer (`LAYERS.availability`, drawn at map creation from the region list), which is
+// why its colour comes from the catalogue below: the frame draws it, so the legend here must not spell its own.
 
 /** Mean Earth radius (IUGG), in kilometres — the sphere `areaKm2` measures on. */
 const EARTH_RADIUS_KM = 6371.0088;
-
-/** The module's own model: the draft its UI has built, keyed by the node it was built for. */
-const held: { nodeId: string | null; values: Partial<ModelData> } = { nodeId: null, values: {} };
-
-/** Hold these values for `nodeId`, dropping anything held for a different node. See the example module. */
-export function hold(nodeId: string, values: Partial<ModelData> = {}): void {
-  if (held.nodeId !== nodeId) {
-    held.values = {};
-    held.nodeId = nodeId;
-  }
-  Object.assign(held.values, values);
-}
-
-/** Take what is held and leave nothing behind: a hold describes one gesture, not a pending state. */
-function takeHeld(): Partial<ModelData> {
-  const values = held.values;
-  held.values = {};
-  held.nodeId = null;
-  return values;
-}
 
 /** The two port values are the same area — compared the way the engine compares them. */
 function sameArea(a: Coordinates, b: Coordinates | undefined): boolean {
@@ -74,6 +60,18 @@ export function areaGeometry(rings: Coordinates | undefined): GeoJSON.MultiPolyg
   const drawn = (rings ?? []).filter((ring) => ring.length >= 3);
   if (drawn.length === 0) return undefined;
   return { type: "MultiPolygon", coordinates: drawn.map((ring) => [ring]) } as GeoJSON.MultiPolygon;
+}
+
+/** The drawn rings as the one FeatureCollection the area layer takes. */
+function ringsCollection(rings: Coordinates): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: rings.map((ring) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: { type: "Polygon" as const, coordinates: [ring] },
+    })),
+  };
 }
 
 /** Whether anything downstream of the area exists to lose. The grid is what `coordinates` feeds. */
@@ -117,6 +115,7 @@ const module = defineModule({
 
   // An area is drawn inside a region, so the flow may not run this before one has been chosen.
   params: [{ port: "region", required: true }, { port: "coordinates" }],
+  produces: ["coordinates"],
 
   affect: {},
 
@@ -125,21 +124,34 @@ const module = defineModule({
 
   layout: ["sidebar", "map"],
 
+  // The one layer this module draws on, and the one that takes clicks — the area is what the user works on.
+  layers: [{ id: LAYERS.area }],
+  interactive: LAYERS.area,
+
+  // What this module puts on the map. Pure, so a host can draw it whenever the store moves rather than only while
+  // this module happens to be mounted. It draws the DRAFT, not `data.coordinates`: what is on the map is what has
+  // been drawn so far, applied or not.
+  draw: (map) => {
+    setFeatures(map, LAYERS.area, ringsCollection(getDraft()));
+  },
+
   run: (ctx) => {
-    const collected = takeHeld();
-    if (collected.coordinates === undefined) return;
+    // The commit is the frame's continue: what lands is the draft the card holds, read at the press. The draft
+    // follows the store until the user draws, so an untouched step proposes nothing.
+    const drawn = getDraft();
 
-    // Read before you write, and commit only what changed; applying the area already there proposes nothing.
+    // Read before you write, and commit only what changed. An EMPTY list is a real answer — removing every row
+    // clears the area — so it is compared like any other, never refused.
     const current = ctx.read("coordinates");
-    if (sameArea(collected.coordinates, current)) return;
+    if (sameArea(drawn, current)) return;
 
-    ctx.commit({ coordinates: collected.coordinates });
+    ctx.commit({ coordinates: drawn });
   },
 
   validate: (ctx: ModuleCtx) => issuesFor(ctx.store),
 });
 
-const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }) => {
+const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => {
   const { t } = useTranslation();
   // The draft lives outside React (`draft.ts`): this module renders once per region, so two `useState`s would fight over the layer.
   const draft = useDraft();
@@ -147,8 +159,42 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The draw chain outlives a render — each polygon arms the next — so it reads the translator through a ref.
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  // Whether this step is still the one on the map. The canvas belongs to the FRAME and stays mounted, so leaving
+  // has to be said out loud: a capture left armed eats the next click on whatever step the user moved to.
+  const live = useRef(true);
+
   const applied = data.coordinates ?? [];
   const pending = !sameArea(draft, applied);
+
+  /** Drop one drawn polygon — the row's own control, so there is no "undo last" to reason about. */
+  const removeAt = (index: number): void => {
+    setDraft(getDraft().filter((_, at) => at !== index));
+  };
+
+  // Readiness: whether a press would commit the draft. Nothing drawn answers with why, and a draft that would
+  // destroy the existing grid answers with the warning until it is confirmed. Published from the SIDEBAR instance
+  // only (a module renders once per region), keyed on primitives so a re-render cannot loop.
+  const confirms = needsConfirmation(data, draft);
+  const ready = pending && (!confirms || confirmed);
+  const waiting = !pending
+    ? t("modelBuilder.area-draw.nothing")
+    : confirms && !confirmed
+      ? t(
+          "modelBuilder.area-draw.confirmBody",
+          "Applying this removes the existing grid ({{count}} buildings).",
+          { count: data.buildings?.features.length ?? 0 },
+        )
+      : undefined;
+
+  useEffect(() => {
+    if (region !== "sidebar") return undefined;
+    setContinueReady(nodeId, ready ? { ready: true } : { ready: false, ...(waiting === undefined ? {} : { waiting }) });
+    return () => clearContinueReady(nodeId);
+  }, [region, nodeId, ready, waiting]);
 
   // The draft follows the store; a node change throws the local state away with it. Both regions run this harmlessly.
   useEffect(() => {
@@ -156,7 +202,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     setConfirmed(false);
     setDrawing(false);
     setError(null);
-    hold(nodeId, {});
   }, [nodeId, data.coordinates]);
 
   // A confirmation belongs to the draft it was asked about.
@@ -164,22 +209,18 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     setConfirmed(false);
   }, [draft]);
 
-  // What is drawn is on the map — the draft, not the applied area. Only the `map` region does this.
+  // Where data is available is the FRAME's base layer now (drawn from the region list at map creation), so this
+  // module neither draws nor removes it: it is there for every step, which is the whole point of it being the
+  // frame's. This module's own layer is the one it takes off when it leaves.
+
+  // What is drawn is on the map — the draft, not the applied area. This effect STAYS on the module's side because
+  // the draft is not in the store: the frame redraws on a store change, and nothing store-side moves when the user
+  // draws a ring. (The frame draws the committed area on its own pass; both write the same layer, and both clear
+  // first.) Which layer takes clicks is the frame's, from this module's `interactive` declaration.
   useEffect(() => {
     if (region !== "map" || map === undefined) return;
-    map.createLayer(AREA_LAYER);
-    map.clearLayer(AREA_LAYER);
-    if (draft.length === 0) return;
-    map.addFeatures(AREA_LAYER, {
-      type: "FeatureCollection",
-      features: draft.map((ring) => ({
-        type: "Feature",
-        properties: {},
-        geometry: { type: "Polygon" as const, coordinates: [ring] },
-      })),
-    });
-    map.setInteractiveLayer(AREA_LAYER);
-  }, [map, region, draft]);
+    module.draw?.(map, data);
+  }, [map, region, data, draft]);
 
   // Where the model is, framed once, when its area first exists. Only the `map` instance does this.
   const framed = useRef(false);
@@ -191,19 +232,28 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     map.fitTo(area);
   }, [map, region, data.coordinates]);
 
-  /** The layer is this module's, so this module takes it off when it leaves. */
+  /** The drawn area is this module's, so this module takes it off when it leaves. */
   useEffect(() => {
     if (region !== "map" || map === undefined) return undefined;
     return () => {
-      map.removeLayer(AREA_LAYER);
+      map.removeLayer(LAYERS.area);
     };
   }, [map, region]);
 
-  /** Ask the map for a polygon and add it to the draft. */
-  const draw = async (): Promise<void> => {
+  /**
+   * Ask the map for a polygon, put it in the draft, and arm the map again for the next one. The draw button is
+   * gone, so the trigger is programmatic: `drawOnce` is fired when the step's canvas arrives, and every completed
+   * polygon fires it again — which is what lets several areas be drawn one after another with nothing to press.
+   *
+   * A cancelled capture arms again too (Escape is "drop this one, keep drawing", not "stop drawing"), and so does
+   * a ring too small to be an area, which is reported. Only a real failure ends the chain: a canvas that is not
+   * there must not be re-armed forever. Leaving the step DISARMS instead — the capture is cancelled and the chain
+   * stops — because the canvas belongs to the frame and is still there to eat the next click.
+   */
+  const drawOnce = async (): Promise<void> => {
     if (map === undefined) {
-      // Never a silent no-op. A button that looks alive and does nothing is the worst of both.
-      setError(t("modelBuilder.area-draw.mapMissing"));
+      // Never a silent no-op, and never arm a canvas that is not there.
+      setError(tRef.current("modelBuilder.area-draw.mapMissing"));
       return;
     }
     setDrawing(true);
@@ -213,30 +263,36 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
       const ring = drawn.geometry?.type === "Polygon" ? drawn.geometry.coordinates[0] ?? [] : [];
       if (ring.length < 3) {
         // The map handed back something that is not an area. Say so rather than appearing to ignore the click.
-        setError(t("modelBuilder.area-draw.ringTooSmall"));
-        return;
+        setError(tRef.current("modelBuilder.area-draw.ringTooSmall"));
+      } else {
+        // Appends: the model may be built in several polygons. Read the store, since this outlives its render.
+        setDraft([...getDraft(), [...ring] as [number, number][]]);
       }
-      // Appends: the model may be built in several polygons. Read the store, since this handler may outlive its render.
-      setDraft([...getDraft(), [...ring] as [number, number][]]);
     } catch (thrown) {
       // A cancelled capture is a normal outcome — Escape, or a close with too few corners — so only a real failure shows.
       const message = thrown instanceof Error ? thrown.message : String(thrown);
-      if (!/cancel/i.test(message)) setError(message);
-    } finally {
-      setDrawing(false);
+      if (!/cancel/i.test(message)) {
+        setError(message);
+        setDrawing(false);
+        return;
+      }
     }
+    if (live.current) void drawOnce();
   };
 
-  /** Apply the draft: the second click confirms when applying it would destroy downstream work. */
-  const apply = async (): Promise<void> => {
-    if (needsConfirmation(data, draft) && !confirmed) {
-      setConfirmed(true);
-      return;
-    }
-    hold(nodeId, { coordinates: draft });
-    await run();
-    setConfirmed(false);
-  };
+  // Armed on arrival; every later arm comes from the draw itself. Keyed on the canvas so a re-render of the step
+  // does not stack a second chain on top of the one already running. Leaving disarms — the canvas is the frame's
+  // and outlives this step, so the pending capture is cancelled rather than left to swallow the next click.
+  useEffect(() => {
+    if (region !== "map" || map === undefined) return undefined;
+    live.current = true;
+    void drawOnce();
+    return () => {
+      live.current = false;
+      map.cancelCapture();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one chain per canvas, extended by its own next link
+  }, [region, map]);
 
   // ── map: the draw interaction, and the area itself. A floating card over the real map.
   if (region === "map") {
@@ -244,24 +300,30 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
       <div className="pointer-events-auto flex max-h-full max-w-md flex-col gap-3 overflow-auto rounded-lg border border-border bg-card/95 p-4 shadow-sm">
         <h3 className="shrink-0 text-base font-semibold">{t("modelBuilder.area-draw.mapTitle")}</h3>
         <p className="shrink-0 text-sm text-muted-foreground">{t("modelBuilder.area-draw.mapHint")}</p>
-
-        <button
-          type="button"
-          onClick={() => void draw()}
-          disabled={drawing}
-          className="shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {drawing
-            ? t("modelBuilder.area-draw.drawing")
-            : draft.length === 0
-              ? t("modelBuilder.area-draw.draw")
-              : t("modelBuilder.area-draw.drawAnother")}
-        </button>
-
-        {/* The model may be built in several polygons, so the count is on the card the drawing happens on. */}
-        <p className="shrink-0 text-sm text-muted-foreground">
-          {t("modelBuilder.area-draw.drawnCount", "Drawn: {{count}}", { count: draft.length })}
+        <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          <span
+            className="inline-block h-2.5 w-2.5 rounded-sm"
+            style={{ backgroundColor: AVAILABILITY_COLOR }}
+            aria-hidden
+          />
+          {t("modelBuilder.area-draw.availabilityHint")}
         </p>
+
+        {/* No draw button: the canvas is armed on arrival and re-armed by every polygon it hands back. */}
+        {map === undefined ? (
+          <p className="shrink-0 text-sm text-destructive">
+            {t("modelBuilder.area-draw.mapMissing")}
+          </p>
+        ) : (
+          <>
+            <p className="shrink-0 text-sm text-muted-foreground">
+              {t("modelBuilder.area-draw.drawnCount", "Drawn: {{count}}", { count: draft.length })}
+            </p>
+            {drawing && (
+              <p className="shrink-0 text-sm text-muted-foreground">{t("modelBuilder.area-draw.drawing")}</p>
+            )}
+          </>
+        )}
 
         {error !== null && <p className="shrink-0 text-sm text-destructive">{error}</p>}
 
@@ -272,7 +334,7 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
     );
   }
 
-  // ── sidebar: the polygons, the summary, and the actions.
+  // ── sidebar: the drawn polygons and the actions the frame's continue does not own.
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto">
       <div className="shrink-0">
@@ -289,21 +351,22 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
         ) : (
           <ul className="space-y-1 text-sm">
             {draft.map((ring, index) => (
-              <li
-                key={index}
-                className="flex items-baseline justify-between gap-4 border-b border-border/60 pb-1"
-              >
-                <span className="font-mono text-xs text-muted-foreground">
+              <li key={index} className="flex items-center gap-3 border-b border-border/60 pb-1">
+                {/* Index left, size centred, its removal on the right: the row IS the table. */}
+                <span className="w-6 shrink-0 font-mono text-xs text-muted-foreground">
                   {t("modelBuilder.area-draw.polygon", "{{index}}.", { index: index + 1 })}
                 </span>
-                <span>
-                  {t("modelBuilder.area-draw.points", "{{count}} points", { count: ring.length })}
+                <span className="flex-1 text-center font-mono text-xs">
+                  {t("modelBuilder.area-draw.area", "{{area}} km²", { area: areaKm2([ring]).toFixed(2) })}
                 </span>
-                <span className="font-mono text-xs">
-                  {t("modelBuilder.area-draw.area", "{{area}} km²", {
-                    area: areaKm2([ring]).toFixed(2),
-                  })}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => removeAt(index)}
+                  aria-label={t("modelBuilder.area-draw.remove")}
+                  className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs leading-none hover:bg-muted"
+                >
+                  &#10005;
+                </button>
               </li>
             ))}
           </ul>
@@ -315,7 +378,9 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
         {t("modelBuilder.area-draw.area", "{{area}} km²", { area: areaKm2(draft).toFixed(2) })}
       </p>
 
-      {confirmed && (
+      {/* A draft that would destroy the grid asks HERE; once it is confirmed the frame's continue commits it. There
+          is no Apply button of this module's own — the continue is the commit. */}
+      {confirms && !confirmed && (
         <div className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
           <p className="text-destructive">
             {t("modelBuilder.area-draw.confirmBody", "Applying this removes the existing grid ({{count}} buildings).", {
@@ -325,9 +390,14 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
           <div className="mt-2 flex gap-2">
             <button
               type="button"
-              onClick={() => {
-                setConfirmed(false);
-              }}
+              onClick={() => setConfirmed(true)}
+              className="rounded-lg border border-destructive/40 px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10"
+            >
+              {t("modelBuilder.area-draw.confirmApply")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft(applied)}
               className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted"
             >
               {t("modelBuilder.area-draw.confirmCancel")}
@@ -335,45 +405,6 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, run, nodeId, map }
           </div>
         </div>
       )}
-
-      <button
-        type="button"
-        onClick={() => void apply()}
-        disabled={!pending}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {confirmed
-          ? t("modelBuilder.area-draw.confirmApply")
-          : t("modelBuilder.area-draw.apply")}
-      </button>
-
-      <div className="flex shrink-0 gap-2">
-        <button
-          type="button"
-          onClick={() => setDraft(getDraft().slice(0, -1))}
-          disabled={draft.length === 0}
-          className="flex-1 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {t("modelBuilder.area-draw.undo")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setDraft([])}
-          disabled={draft.length === 0}
-          className="flex-1 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {t("modelBuilder.area-draw.clear")}
-        </button>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setDraft(applied)}
-        disabled={!pending}
-        className="w-full shrink-0 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {t("modelBuilder.area-draw.discard")}
-      </button>
 
       <p className="shrink-0 border-t border-border pt-3 text-xs text-muted-foreground">
         {t("modelBuilder.area-draw.rulesHint")}

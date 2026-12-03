@@ -51,7 +51,9 @@ func main() {
 	seedTechnologies(db)
 
 	// Seed the default Model Builder workflow
-	seedWorkflow(db)
+	if err := seedWorkflow(db); err != nil {
+		log.Fatalf("Failed to seed the workflows: %v", err)
+	}
 
 	// Energy demand is calculated dynamically based on building area and type
 }

@@ -103,3 +103,60 @@ describe("branch = state + log + the pending change", () => {
     expect(Object.keys(link).sort()).toEqual(["groupId", "isCopy", "parentModelId"]);
   });
 });
+
+describe("branching from a revision, not only from where the session stands", () => {
+  it("forks at the revision it was given, then applies the pending change there", () => {
+    const store = session(); // the tip: the name "V2", and the resolution 30
+
+    const { store: branched } = branch({ store, ...REQUEST, at: 1 });
+
+    // The state after the FIRST commit only: the resolution is still the seed's.
+    expect(branched.data.resolution).toBe(60);
+    expect(branched.data.modelName).toBe("V3"); // the pending change, applied at that point
+    expect(branched.log.map((commit) => commit.revision)).toEqual([1, 2]);
+    expect(branched.log[1].node?.id).toBe("user-edit");
+  });
+
+  it("forks at 0 — before any commit — with the change as the branch's first", () => {
+    const store = session();
+
+    const { store: branched } = branch({ store, ...REQUEST, at: 0 });
+
+    expect(branched.log).toHaveLength(1);
+    expect(branched.log[0].revision).toBe(1);
+    expect(branched.log[0].node?.id).toBe("user-edit");
+    expect(branched.data.modelName).toBe("V3");
+  });
+
+  it("forks mid-history and leaves the source untouched", () => {
+    const store = session();
+    const before = fingerprint(store.data);
+
+    branch({ store, ...REQUEST, at: 2 });
+
+    expect(fingerprint(store.data)).toBe(before);
+    expect(store.log).toHaveLength(3); // the source keeps the commit the fork left behind
+  });
+
+  it("clamps a revision the log does not hold, rather than refusing the branch", () => {
+    const store = session();
+
+    const { store: branched } = branch({ store, ...REQUEST, at: 99 });
+
+    // Clamped to the tip: the three-commit state, plus the edit.
+    expect(branched.data.resolution).toBe(30);
+    expect(branched.log).toHaveLength(4);
+  });
+
+  it("replays a branch taken below the tip — it needs no parent", () => {
+    const store = session();
+    const { store: branched } = branch({ store, ...REQUEST, at: 1 });
+
+    const artefact = toArtefact({ store: branched, workflow: WORKFLOW, flow: [], modelId: 100 });
+    const { store: loaded, divergence } = fromArtefact(artefact);
+
+    expect(divergence).toBeUndefined();
+    expect(loaded.data).toEqual(branched.data);
+    expect(artefact.log.map((commit) => commit.revision)).toEqual([1, 2]);
+  });
+});

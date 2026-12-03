@@ -36,6 +36,7 @@ const COORDINATES: PortKey = "coordinates";
 const start = defineModule({
   id: "start",
   params: [{ port: REGION }],
+  produces: [REGION],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),
@@ -45,6 +46,7 @@ const start = defineModule({
 const draw = defineModule({
   id: "draw",
   params: [{ port: REGION, required: true }, { port: COORDINATES }],
+  produces: [REGION, COORDINATES],
   affect: { region: [COORDINATES] },
   layout: [],
   run: (ctx) => {

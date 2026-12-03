@@ -2,7 +2,7 @@
   "id": "dev-flow",
   "version": 1,
   "label": "Development flow",
-  "description": "The full Model Builder flow: draw an area, generate its grid and weather, resolve building demand and technologies, save the model, run it on Calliope and PyPSA, and show the results.",
+  "description": "The full Model Builder flow: draw an area, generate its grid and weather, resolve building demand and technologies, save the model, run it on Calliope and PyPSA, see the results, then fork a variant, adjust and save it, run it, and compare.",
   "seed": "testdata/dev-flow.json",
   "nodes": [
     {
@@ -59,6 +59,41 @@
       "id": "result-overview",
       "moduleId": "result-overview",
       "label": "Result overview"
+    },
+    {
+      "id": "model-variant",
+      "moduleId": "model-variant",
+      "label": "Make a variant"
+    },
+    {
+      "id": "building-configurator-variant",
+      "moduleId": "building-configurator",
+      "label": "Adjust the variant's buildings"
+    },
+    {
+      "id": "technologies-variant",
+      "moduleId": "technologies",
+      "label": "Adjust the variant's technologies"
+    },
+    {
+      "id": "model-save-variant",
+      "moduleId": "model-save",
+      "label": "Save the variant"
+    },
+    {
+      "id": "run-calliope-variant",
+      "moduleId": "run-meme-calliope",
+      "label": "Run the variant (Calliope)"
+    },
+    {
+      "id": "run-pypsa-variant",
+      "moduleId": "run-meme-pypsa",
+      "label": "Run the variant (PyPSA)"
+    },
+    {
+      "id": "compare-variant",
+      "moduleId": "compare-variant",
+      "label": "Compare with the original"
     }
   ]
 }

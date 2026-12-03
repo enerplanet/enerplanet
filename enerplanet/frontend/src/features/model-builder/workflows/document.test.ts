@@ -35,11 +35,21 @@ describe("a new document", () => {
   });
 
   it("authors a fragment the same way — marked isSubflow, still version 1 and no nodes", () => {
-    expect(newDocument("Adjust model", true)).toEqual({
+    expect(newDocument("Adjust model", "subflow")).toEqual({
       id: "adjust-model",
       version: 1,
       label: "Adjust model",
       isSubflow: true,
+      nodes: [],
+    });
+  });
+
+  it("authors the end block the same way — marked isEnd, and never also a fragment", () => {
+    expect(newDocument("End flow", "end")).toEqual({
+      id: "end-flow",
+      version: 1,
+      label: "End flow",
+      isEnd: true,
       nodes: [],
     });
   });
@@ -71,13 +81,22 @@ describe("the copy payload", () => {
     expect(Object.keys(round.nodes[0])).toEqual(["id", "moduleId", "label"]);
   });
 
-  it("places description and isSubflow after label, where the seed file writes them", () => {
+  it("places description, isSubflow and isEnd after label, where the seed file writes them", () => {
     const stored = JSON.parse(
-      '{"seed":"a.json","nodes":[],"isSubflow":true,"label":"X","description":"A flow.","version":1,"id":"x"}',
+      '{"seed":"a.json","nodes":[],"isEnd":true,"isSubflow":true,"label":"X","description":"A flow.","version":1,"id":"x"}',
     ) as WorkflowDocument;
     const round = JSON.parse(copyPayload(stored)) as Record<string, unknown>;
 
-    expect(Object.keys(round)).toEqual(["id", "version", "label", "description", "isSubflow", "seed", "nodes"]);
+    expect(Object.keys(round)).toEqual([
+      "id",
+      "version",
+      "label",
+      "description",
+      "isSubflow",
+      "isEnd",
+      "seed",
+      "nodes",
+    ]);
   });
 
   it("orders a subflow node's keys by its own kind, not the module kind's", () => {

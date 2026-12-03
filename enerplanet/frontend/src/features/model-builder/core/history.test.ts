@@ -167,6 +167,7 @@ describe("undo lands on auto work too — auto is a normal target", () => {
     const loader = defineModule({
       id: "loader",
       params: [{ port: "region" }],
+      produces: ["region"],
       affect: {},
       layout: [],
       run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),
@@ -175,6 +176,7 @@ describe("undo lands on auto work too — auto is a normal target", () => {
     const auto = defineModule({
       id: "autonode",
       params: [{ port: "buildings" }, { port: "grids" }],
+      produces: ["buildings", "grids"],
       affect: {},
       layout: [],
       run: (ctx) => {

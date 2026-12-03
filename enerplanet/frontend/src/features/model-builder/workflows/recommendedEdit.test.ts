@@ -31,7 +31,7 @@ const COMPARE: RecommendedSection = {
 const LIST: RecommendedSection[] = [INSULATE];
 
 function entry(id: string, name: string, params: Param[] = []): BuilderModule {
-  const module: Module = { id, name, params, affect: {}, layout: ["sidebar"] };
+  const module: Module = { id, name, params, produces: params.map((p) => p.port), affect: {}, layout: ["sidebar"] };
   return { module, Component: () => null };
 }
 

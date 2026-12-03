@@ -11,7 +11,9 @@ import modelStart, {
   DEFAULT_COOKING_CARRIER,
   DEFAULT_RUN_MODE,
   NO_OWN_PRICES,
+  TEST_PERIOD,
   hold,
+  isTestPeriod,
   nextRange,
   periodDates,
   periodPreview,
@@ -133,6 +135,17 @@ describe("model-start's behaviour", () => {
     expect(store.data.region).toEqual(REGION);
   });
 
+  it("commits the test span as the model's period", async () => {
+    const store = createStore({});
+    const engine = createEngine(store);
+
+    hold(NODE, { ...TEST_PERIOD });
+    await engine.runModule(modelStart.module, { id: NODE, moduleId: modelStart.module.id });
+
+    expect(store.data.fromDate).toBe(TEST_PERIOD.fromDate);
+    expect(store.data.toDate).toBe(TEST_PERIOD.toDate);
+  });
+
   it("leaves the session's own identity alone", async () => {
     const store = createStore({ workspaceId: 7, userId: "abc" });
     const engine = createEngine(store);
@@ -250,6 +263,18 @@ describe("model-start's period range", () => {
   it("refuses a key that names no quarter", () => {
     expect(periodDates(NOPE, Q1)).toBeUndefined();
     expect(periodDates(Q1, NOPE)).toBeUndefined();
+  });
+
+  it("pins the test span to two days of the scenario year", () => {
+    // Two days inclusive: the shortest span that still runs the engines end to end in seconds.
+    expect(TEST_PERIOD.fromDate).toBe(YEAR_START);
+    expect(TEST_PERIOD.toDate).toBe(`${SCENARIO_YEAR}-01-02`);
+  });
+
+  it("marks the test span, and only the test span", () => {
+    expect(isTestPeriod(TEST_PERIOD.fromDate, TEST_PERIOD.toDate)).toBe(true);
+    expect(isTestPeriod(YEAR_START, Q1_END)).toBe(false);
+    expect(isTestPeriod(undefined, undefined)).toBe(false);
   });
 
   it("derives the quarters a stored period covers, so the buttons reflect the model", () => {

@@ -31,6 +31,7 @@ const module = defineModule({
 
   // A couple of ports — enough to be a real node, and the two the suites seed.
   params: [{ port: "modelName" }, { port: "resolution" }],
+  produces: ["modelName", "resolution"],
 
   affect: {},
   layout: [],

@@ -16,6 +16,7 @@ import { building, fc } from "./fixtures";
 const honest = defineModule({
   id: "honest-grid",
   params: [{ port: "coordinates" }, { port: "buildings" }],
+  produces: ["coordinates", "buildings"],
   affect: { coordinates: ["buildings"] },
   layout: [],
   run: (ctx) => {
@@ -28,6 +29,7 @@ const honest = defineModule({
 const underDeclaring = defineModule({
   id: "under-declaring",
   params: [{ port: "coordinates" }, { port: "buildings" }],
+  produces: ["coordinates", "buildings"],
   affect: {},
   layout: [],
   run: (ctx) => {
@@ -40,6 +42,7 @@ const underDeclaring = defineModule({
 const overDeclaring = defineModule({
   id: "over-declaring",
   params: [{ port: "coordinates" }, { port: "buildings" }, { port: "modelName" }],
+  produces: ["coordinates", "buildings", "modelName"],
   affect: { coordinates: ["buildings"], modelName: ["buildings"] },
   layout: [],
   run: (ctx) => {
@@ -52,6 +55,7 @@ const overDeclaring = defineModule({
 const selfEditing = defineModule({
   id: "self-editing",
   params: [{ port: "buildings" }],
+  produces: ["buildings"],
   affect: {},
   layout: [],
   run: (ctx) => {
@@ -64,6 +68,7 @@ const selfEditing = defineModule({
 const sneaky = defineModule({
   id: "sneaky",
   params: [{ port: "buildings" }],
+  produces: ["buildings"],
   affect: {},
   layout: [],
   run: (ctx) => {
@@ -126,6 +131,7 @@ describe("influence honesty is verified, not trusted", () => {
     const declaringFar = defineModule({
       id: "declares-unprobed",
       params: [{ port: "coordinates" }, { port: "buildings" }],
+      produces: ["coordinates", "buildings"],
       affect: { coordinates: ["buildings"], region: ["buildings"] },
       layout: [],
       run: honest.run,
