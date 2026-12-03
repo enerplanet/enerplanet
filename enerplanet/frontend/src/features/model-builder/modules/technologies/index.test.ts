@@ -24,8 +24,10 @@ import {
   expectedFitTech,
   HEAT_SUPPLY_TYPES,
   isZeroHeatDemandClass,
+  loadCatalogue,
   normalizeFClass,
   productType,
+  setCatalogueSource,
   vectorsOfType,
 } from "./catalogue";
 
@@ -106,8 +108,10 @@ describe("technologies's run", () => {
     });
 
     expect(error).toBeUndefined();
+    // The assignment carries the product (legacy pattern): the catalogue is not installed here, so it falls back
+    // to the type as the product key.
     expect(techsOf(store)).toEqual([
-      { techId: "pv_supply", outputVector: "electricity", source: "user" },
+      { techId: "pv_supply", outputVector: "electricity", source: "user", params: { product: "pv_supply" } },
     ]);
   });
 
@@ -118,7 +122,13 @@ describe("technologies's run", () => {
 
     // `residential` resolves to a gas boiler in the legacy's table, and an autoplaced pick is provisional.
     expect(techsOf(store)).toEqual([
-      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "estimated" },
+      {
+        techId: "gas_boiler",
+        inputVector: "gas",
+        outputVector: "heat",
+        source: "estimated",
+        params: { product: "gas_boiler" },
+      },
     ]);
     // The toggle is a setting, so it lands in the settings port.
     expect(store.data.advancedParams?.[AUTORESOLVE]).toBe(true);
@@ -146,8 +156,8 @@ describe("technologies's run", () => {
     await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
 
     expect(techsOf(store)).toEqual([
-      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "user" },
-      { techId: "pv_supply", outputVector: "electricity", source: "user" },
+      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "user", params: { product: "gas_boiler" } },
+      { techId: "pv_supply", outputVector: "electricity", source: "user", params: { product: "pv_supply" } },
     ]);
   });
 
@@ -350,7 +360,13 @@ describe("heat removal and the demand ledger", () => {
     // `residential` expected-fits a gas boiler, flagged as the module's estimate — and reset fills it even with
     // the toggle off (the gesture is its own autoresolve).
     expect(techsOf(store)).toEqual([
-      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "estimated" },
+      {
+        techId: "gas_boiler",
+        inputVector: "gas",
+        outputVector: "heat",
+        source: "estimated",
+        params: { product: "gas_boiler" },
+      },
     ]);
   });
 
@@ -399,7 +415,7 @@ describe("heat removal and the demand ledger", () => {
     await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
 
     expect(techsOf(store, "b1")).toEqual([
-      { techId: "pv_supply", outputVector: "electricity", source: "user" },
+      { techId: "pv_supply", outputVector: "electricity", source: "user", params: { product: "pv_supply" } },
     ]);
     expect(techsOf(store, "b2")).toEqual([]);
   });
@@ -455,5 +471,32 @@ describe("the glyph layer", () => {
       technologies: { b1: [{ techId: "unknown_tech", outputVector: "heat" }] },
     };
     expect(glyphLayer(data)).toEqual({ features: [], glyphs: {} });
+  });
+});
+
+describe("the catalogue's defaults on an assignment", () => {
+  it("carries the product and its default constraints — the legacy pattern the backend reads", async () => {
+    setCatalogueSource({
+      load: async () => [
+        {
+          key: "pv-400",
+          type: "pv_supply",
+          alias: "PV 400",
+          constraints: [{ key: "cont_energy_cap_max", default_value: 8 }],
+        },
+      ],
+    });
+    await loadCatalogue();
+
+    const store = createStore({ ...ready(), advancedParams: { autoresolve: false } });
+    const engine = createEngine(store);
+    holdType(NODE, "pv_supply");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    const pv = techsOf(store).find((assignment) => assignment.techId === "pv_supply");
+    expect(pv?.params).toEqual({ product: "pv-400", cont_energy_cap_max: 8 });
+
+    // Do not leak the catalogue into other cases.
+    setCatalogueSource(null);
   });
 });

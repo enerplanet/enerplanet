@@ -37,6 +37,8 @@ import {
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
 import {
+  catalogueState,
+  defaultParams,
   defaultProduct,
   expectedFitTech,
   HEAT_SUPPLY_TYPES,
@@ -229,11 +231,16 @@ export function assign(
   return [...current, next];
 }
 
-/** An assignment for `techId`, flagged with how it got there, or undefined for a type we cannot place. */
+/** An assignment for `techId`, flagged with how it got there, or undefined for a type we cannot place. Follows the
+ *  legacy: the assignment carries the catalogue product and its DEFAULT constraints, so the save writes a `techs`
+ *  entry the backend reads and the building configurator can later adjust. */
 function markFor(techId: string, source: TechAssignment["source"]): TechAssignment | undefined {
   const vectors = vectorsOfType(techId);
   if (vectors === undefined) return undefined;
-  return { techId, ...vectors, source };
+  const product = defaultProduct(catalogueState().products, techId);
+  const params: Record<string, unknown> =
+    product === undefined ? { product: techId } : { product: product.key, ...defaultParams(product) };
+  return { techId, ...vectors, source, params };
 }
 
 /** What this module stands behind: every building with heat demand has a heat supply. */

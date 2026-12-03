@@ -37,10 +37,10 @@ function savedConfig(): Record<string, unknown> {
           demand_heat: 10_800,
           yearly_heat_demand_kwh: 10_800,
           heat_demand_estimated: true,
-          technologies: [
-            { key: "gas_boiler", product: "viessmann-200" },
-            { key: "pv_supply", product: "pv-400", constraints: [{ key: "kwp", value: 8 }] },
-          ],
+          techs: {
+            gas_boiler: { product: "viessmann-200" },
+            pv_supply: { product: "pv-400", constraints: [{ key: "kwp", value: 8 }] },
+          },
         }),
         savedFeature("b2", { demand_energy: 6_000, demand_heat: 5_400, heat_demand_estimated: false }),
       ],
@@ -76,6 +76,19 @@ describe("unfolding a saved config", () => {
     ]);
     // `source` is ours, not the legacy's — a loaded assignment says where it came from, honestly.
     expect(unfolded.technologies?.b1?.[0]?.source).toBe("catalogue");
+  });
+
+  it("still reads the older flat `technologies` array, so pre-correction models load", () => {
+    const older = {
+      buildings: {
+        type: "FeatureCollection",
+        features: [savedFeature("b1", { technologies: [{ key: "pv_supply", product: "pv-400" }] })],
+      },
+    };
+
+    expect(unfoldConfig(older).technologies?.b1).toEqual([
+      { techId: "pv_supply", params: { product: "pv-400" }, source: "catalogue" },
+    ]);
   });
 
   it("keeps the whole feature collection on the buildings port", () => {

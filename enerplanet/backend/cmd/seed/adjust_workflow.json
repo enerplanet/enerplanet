@@ -2,18 +2,18 @@
   "id": "adjust-model",
   "version": 1,
   "label": "Adjust model",
-  "description": "Adjust a model variant: configure the buildings in detail, then assign the technologies each one is supplied by.",
+  "description": "Adjust a model variant: assign the technologies each building is supplied by, then configure the buildings in detail.",
   "isSubflow": true,
   "nodes": [
-    {
-      "id": "building-configurator",
-      "moduleId": "building-configurator",
-      "label": "Building configurator"
-    },
     {
       "id": "technologies",
       "moduleId": "technologies",
       "label": "Technologies"
+    },
+    {
+      "id": "building-configurator",
+      "moduleId": "building-configurator",
+      "label": "Building configurator"
     }
   ]
 }

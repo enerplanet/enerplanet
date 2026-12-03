@@ -31,14 +31,14 @@
       "label": "Building demand"
     },
     {
-      "id": "building-configurator",
-      "moduleId": "building-configurator",
-      "label": "Building configurator"
-    },
-    {
       "id": "technologies",
       "moduleId": "technologies",
       "label": "Technologies"
+    },
+    {
+      "id": "building-configurator",
+      "moduleId": "building-configurator",
+      "label": "Building configurator"
     },
     {
       "id": "model-save",
@@ -66,14 +66,14 @@
       "label": "Make a variant"
     },
     {
-      "id": "building-configurator-variant",
-      "moduleId": "building-configurator",
-      "label": "Adjust the variant's buildings"
-    },
-    {
       "id": "technologies-variant",
       "moduleId": "technologies",
       "label": "Adjust the variant's technologies"
+    },
+    {
+      "id": "building-configurator-variant",
+      "moduleId": "building-configurator",
+      "label": "Adjust the variant's buildings"
     },
     {
       "id": "model-save-variant",
