@@ -3207,7 +3207,15 @@
       "assignAll": "Asignar a todos",
       "loading": "Cargando el catálogo…",
       "unavailable": "El catálogo no responde; no se pueden asignar tecnologías.",
-      "noSelectionHint": "Se aplica una tecnología por tipo a todos los edificios. La selección por edificio aún no está disponible."
+      "add": "Añadir",
+      "byBuilding": "Configurar un edificio",
+      "estimated": "estimada",
+      "heatlessWarning": "Este edificio no tendrá calefacción.",
+      "noneHere": "Todavía no hay tecnologías en este edificio.",
+      "resetHeat": "Restablecer calor",
+      "selectType": "Selecciona una tecnología…",
+      "slotEmpty": "Haz clic en un edificio del mapa para editar sus tecnologías.",
+      "noSelectionHint": "Una tecnología por tipo; el calor se limita a una por edificio."
     },
     "workflows": {
       "title": "Flujos de trabajo",

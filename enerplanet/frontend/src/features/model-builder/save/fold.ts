@@ -21,19 +21,25 @@ function fclassDetails(params: BuildingParams | undefined): LegacyProperties[] {
   }));
 }
 
-/** A technology assignment, in the legacy's shape — keyed by its type, naming the product, carrying its parameters. */
-function legacyTechnology(assignment: TechAssignment): LegacyProperties {
-  const params = assignment.params ?? {};
-  const product = typeof params.product === "string" ? params.product : assignment.techId;
-  const constraints = Object.entries(params)
-    .filter(([key]) => key !== "product")
-    .map(([key, value]) => ({ key, value }));
+/** A building's assignments, in the legacy's `techs` shape — an object keyed by technology type, each naming its
+ *  product and carrying its constraints (and a PV building's arrays/products). The backend reads exactly this. */
+function legacyTechs(assignments: readonly TechAssignment[]): LegacyProperties {
+  const techs: LegacyProperties = {};
+  for (const assignment of assignments) {
+    const params = assignment.params ?? {};
+    const product = typeof params.product === "string" ? params.product : assignment.techId;
+    const constraints = Object.entries(params)
+      .filter(([key]) => key !== "product" && key !== "arrays" && key !== "products")
+      .map(([key, value]) => ({ key, value }));
 
-  return {
-    key: assignment.techId,
-    product,
-    ...(constraints.length > 0 ? { constraints } : {}),
-  };
+    techs[assignment.techId] = {
+      product,
+      ...(constraints.length > 0 ? { constraints } : {}),
+      ...(params.arrays !== undefined ? { arrays: params.arrays } : {}),
+      ...(params.products !== undefined ? { products: params.products } : {}),
+    };
+  }
+  return techs;
 }
 
 /** One building feature with its ports folded back in; returns it unchanged when nothing applies. */
@@ -70,8 +76,9 @@ export function foldBuilding(
     folded.heat_demand_estimated = heat.source === "mirror";
   }
 
+  // The legacy keeps a building's technologies as `techs`, an object keyed by type — the shape the backend reads.
   if (techs !== undefined && techs.length > 0) {
-    folded.technologies = techs.map(legacyTechnology);
+    folded.techs = legacyTechs(techs);
   }
 
   return { ...feature, properties: folded };

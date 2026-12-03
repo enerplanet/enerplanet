@@ -1,10 +1,10 @@
 /**
  * Folding the ports back into the legacy's shape, pinned.
  *
- * The strongest case here is not any single key: it is that a technology assignment ends up as an **array on
- * the feature**, because that is what the legacy's `configFingerprint` counts
- * (`f.properties.technologies.length`). If the fold put it anywhere else, the legacy's own change detection
- * would silently read zero technologies, and a model would save as "unchanged" when it had not been.
+ * The strongest case here is not any single key: it is that a technology assignment ends up as the legacy's
+ * `techs` **object on the feature, keyed by technology type** — the shape the backend's calculation payload
+ * reads (`payload_topology_transform.go` reads `properties.techs`). Writing it anywhere else (a flat
+ * `technologies` array) means the backend silently builds a model with no building technologies at all.
  *
  * The demand keys are the second half: the legacy writes each figure under two names as it goes, and heat
  * carries the `heat_demand_estimated` flag whose whole purpose is to tell a mirror apart from a user's entry.
@@ -71,27 +71,24 @@ describe("folding one building", () => {
     expect(propsOf(own).heat_demand_estimated).toBe(false);
   });
 
-  it("puts technologies on the feature as an array — what the legacy's fingerprint counts", () => {
+  it("puts technologies on the feature as the legacy's `techs` object — what the backend reads", () => {
     const techs: TechAssignment[] = [
       { techId: "air_source_heat_pump", inputVector: "electricity", outputVector: "heat", source: "estimated" },
       { techId: "pv_supply", outputVector: "electricity", params: { product: "pv-400", kwp: 8 }, source: "user" },
     ];
 
     const folded = foldBuilding(building("b1"), undefined, { b1: techs });
-    const written = propsOf(folded).technologies as Record<string, unknown>[];
+    const written = propsOf(folded).techs as Record<string, unknown>;
 
-    expect(Array.isArray(written)).toBe(true);
-    expect(written).toHaveLength(2);
-    // The legacy's own shape: keyed by type, naming the product, carrying the parameters.
-    expect(written[0]).toEqual({ key: "air_source_heat_pump", product: "air_source_heat_pump" });
-    expect(written[1]).toEqual({
-      key: "pv_supply",
-      product: "pv-400",
-      constraints: [{ key: "kwp", value: 8 }],
-    });
+    // An object keyed by type, not an array: the shape the calculation payload walks.
+    expect(Array.isArray(written)).toBe(false);
+    expect(Object.keys(written)).toEqual(["air_source_heat_pump", "pv_supply"]);
+    // The legacy's own entry: naming the product, carrying the parameters.
+    expect(written.air_source_heat_pump).toEqual({ product: "air_source_heat_pump" });
+    expect(written.pv_supply).toEqual({ product: "pv-400", constraints: [{ key: "kwp", value: 8 }] });
     // The vector typing deliberately does not travel: the legacy has no notion of it, and a field a consumer
     // does not expect is how a payload stops being the shape it claims to be.
-    expect(written[0]).not.toHaveProperty("outputVector");
+    expect(written.air_source_heat_pump).not.toHaveProperty("outputVector");
   });
 
   it("leaves a building with nothing to fold exactly as it was", () => {
@@ -142,7 +139,7 @@ describe("the config the fold feeds", () => {
       yearly_demand_kwh: 12_000,
       heat_demand_estimated: true,
     });
-    expect((propsOf(features[0]).technologies as unknown[]).length).toBe(1);
+    expect(Object.keys(propsOf(features[0]).techs as Record<string, unknown>)).toHaveLength(1);
   });
 
   it("writes the weather in the legacy's three keys", () => {

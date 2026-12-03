@@ -8,13 +8,26 @@ import {
   type ModelData,
   type TechAssignment,
 } from "@model-builder/core";
-import technologies, { assign, hasHeatSupply, holdAutoresolve, holdType, issuesFor, osmIdOf } from "./index";
+import technologies, {
+  addTechnology,
+  assign,
+  glyphLayer,
+  hasHeatSupply,
+  holdAutoresolve,
+  holdType,
+  issuesFor,
+  osmIdOf,
+  removeTechnology,
+  resetHeat,
+} from "./index";
 import {
   expectedFitTech,
   HEAT_SUPPLY_TYPES,
   isZeroHeatDemandClass,
+  loadCatalogue,
   normalizeFClass,
   productType,
+  setCatalogueSource,
   vectorsOfType,
 } from "./catalogue";
 
@@ -67,9 +80,20 @@ describe("technologies's declaration", () => {
     expect(technologies.module.affect.technologies).toBeUndefined();
   });
 
-  it("renders in the sidebar alone, until a building selection exists", () => {
-    // Assign-to-all is what the panel can offer until `MapService` supports a selection API.
-    expect([...technologies.module.layout]).toEqual(["sidebar"]);
+  it("renders in the map (for the pick) and the sidebar (the panel)", () => {
+    expect([...technologies.module.layout]).toEqual(["map", "sidebar"]);
+  });
+
+  it("makes the grid's buildings clickable while it is the focused step", () => {
+    // The frame owns interactivity; this module only names which layer takes the click while it is active.
+    expect(technologies.module.interactive).toBe("buildings");
+  });
+
+  it("claims a non-interactive glyph layer above the buildings", () => {
+    expect(technologies.module.layers).toEqual([{ id: "building-technologies", above: "buildings" }]);
+    // Drawn from the `map` region so the chips follow the DRAFT — not by the frame's `draw`, which sees only the
+    // committed store.
+    expect(technologies.module.draw).toBeUndefined();
   });
 });
 
@@ -84,8 +108,10 @@ describe("technologies's run", () => {
     });
 
     expect(error).toBeUndefined();
+    // The assignment carries the product (legacy pattern): the catalogue is not installed here, so it falls back
+    // to the type as the product key.
     expect(techsOf(store)).toEqual([
-      { techId: "pv_supply", outputVector: "electricity", source: "user" },
+      { techId: "pv_supply", outputVector: "electricity", source: "user", params: { product: "pv_supply" } },
     ]);
   });
 
@@ -96,7 +122,13 @@ describe("technologies's run", () => {
 
     // `residential` resolves to a gas boiler in the legacy's table, and an autoplaced pick is provisional.
     expect(techsOf(store)).toEqual([
-      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "estimated" },
+      {
+        techId: "gas_boiler",
+        inputVector: "gas",
+        outputVector: "heat",
+        source: "estimated",
+        params: { product: "gas_boiler" },
+      },
     ]);
     // The toggle is a setting, so it lands in the settings port.
     expect(store.data.advancedParams?.[AUTORESOLVE]).toBe(true);
@@ -111,6 +143,22 @@ describe("technologies's run", () => {
     // The user's choice stands and the autoresolve does not stack a second one on top of it.
     expect(techsOf(store)).toHaveLength(1);
     expect(techsOf(store)[0]).toMatchObject({ techId: "gas_boiler", source: "user" });
+  });
+
+  it("accumulates mass-assigned types — a heat chosen for all survives a later Add all", async () => {
+    // Two "Add all" presses in one draft: heat first, then PV. The heat must stay the user's, and auto must not
+    // stack an estimated one on top of it.
+    const store = createStore(ready());
+    const engine = createEngine(store);
+
+    holdType(NODE, "gas_boiler");
+    holdType(NODE, "pv_supply");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(techsOf(store)).toEqual([
+      { techId: "gas_boiler", inputVector: "gas", outputVector: "heat", source: "user", params: { product: "gas_boiler" } },
+      { techId: "pv_supply", outputVector: "electricity", source: "user", params: { product: "pv_supply" } },
+    ]);
   });
 
   it("assigns nothing to a building with no heat demand", async () => {
@@ -238,5 +286,217 @@ describe("the assignment rules", () => {
   it("reads the id from osm_id, and falls back to the feature id", () => {
     expect(osmIdOf(building("b1"))).toBe("b1");
     expect(osmIdOf({ type: "Feature", id: 7, properties: {}, geometry: { type: "Point", coordinates: [0, 0] } })).toBe("7");
+  });
+});
+
+/** A store whose one building already has a gas boiler — the "resolved" state a removal starts from. */
+function withHeat(extra: Partial<ModelData> = {}): ModelData {
+  return {
+    ...ready(),
+    technologies: { b1: [{ techId: "gas_boiler", inputVector: "gas", outputVector: "heat" }] },
+    advancedParams: { autoresolve: false },
+    ...extra,
+  };
+}
+
+describe("heat removal and the demand ledger", () => {
+  it("makes a building heatless — and zeroes its demand — when its last heat supply is removed", async () => {
+    const store = createStore(withHeat());
+    const engine = createEngine(store);
+
+    removeTechnology(NODE, "b1", "gas_boiler");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(techsOf(store)).toEqual([]);
+    // The demand is the statement: zero, with the producer's value kept beside it.
+    expect(store.data.buildingParams?.heat?.b1?.yearlyKwh).toBe(0);
+    expect(store.data.demandOverrides?.b1).toEqual({ base: 10_800, overwrite: 0 });
+  });
+
+  it("keeps a heatless building heatless on a later run", async () => {
+    const store = createStore(withHeat());
+    const engine = createEngine(store);
+
+    removeTechnology(NODE, "b1", "gas_boiler");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+    // Nothing collected: the ledger alone must hold the state.
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(store.data.buildingParams?.heat?.b1?.yearlyKwh).toBe(0);
+    expect(store.data.demandOverrides?.b1).toEqual({ base: 10_800, overwrite: 0 });
+  });
+
+  it("restores the demand when a heat supply is added back", async () => {
+    const store = createStore(withHeat());
+    const engine = createEngine(store);
+
+    removeTechnology(NODE, "b1", "gas_boiler");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+    addTechnology(NODE, "b1", "gas_boiler");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(store.data.buildingParams?.heat?.b1?.yearlyKwh).toBe(10_800);
+    expect(store.data.demandOverrides?.b1).toBeUndefined();
+  });
+
+  it("reverses a heatless building on Reset heat, filling it from the expected fit", async () => {
+    const store = createStore(
+      withHeat({
+        technologies: { b1: [] },
+        buildingParams: {
+          electricity: { b1: { fClass: "residential", yearlyKwh: 12_000, peakKw: 4 } },
+          heat: { b1: { fClass: "residential", yearlyKwh: 0, peakKw: 0 } },
+        },
+        demandOverrides: { b1: { base: 10_800, overwrite: 0 } },
+      }),
+    );
+    const engine = createEngine(store);
+
+    resetHeat(NODE, "b1");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(store.data.buildingParams?.heat?.b1?.yearlyKwh).toBe(10_800);
+    expect(store.data.demandOverrides?.b1).toBeUndefined();
+    // `residential` expected-fits a gas boiler, flagged as the module's estimate — and reset fills it even with
+    // the toggle off (the gesture is its own autoresolve).
+    expect(techsOf(store)).toEqual([
+      {
+        techId: "gas_boiler",
+        inputVector: "gas",
+        outputVector: "heat",
+        source: "estimated",
+        params: { product: "gas_boiler" },
+      },
+    ]);
+  });
+
+  it("notices the producer recomputed the demand and refreshes its base", async () => {
+    const store = createStore(
+      withHeat({
+        technologies: { b1: [] },
+        buildingParams: {
+          electricity: { b1: { fClass: "residential", yearlyKwh: 12_000, peakKw: 4 } },
+          // building-demand wrote a NEW value (9000) while our overwrite (0) is what the store held before.
+          heat: { b1: { fClass: "residential", yearlyKwh: 9_000, peakKw: 0 } },
+        },
+        demandOverrides: { b1: { base: 5_000, overwrite: 0 } },
+      }),
+    );
+    const engine = createEngine(store);
+
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(store.data.demandOverrides?.b1).toEqual({ base: 9_000, overwrite: 0 });
+    expect(store.data.buildingParams?.heat?.b1?.yearlyKwh).toBe(0);
+  });
+
+  it("edits one building and leaves the others alone", async () => {
+    const store = createStore({
+      buildings: {
+        type: "FeatureCollection",
+        features: [building("b1"), building("b2")],
+      },
+      transformers: { type: "FeatureCollection", features: [] },
+      buildingParams: {
+        electricity: {
+          b1: { fClass: "residential", yearlyKwh: 12_000, peakKw: 4 },
+          b2: { fClass: "residential", yearlyKwh: 10_000, peakKw: 3 },
+        },
+        heat: {
+          b1: { fClass: "residential", yearlyKwh: 10_800, peakKw: 0 },
+          b2: { fClass: "residential", yearlyKwh: 9_000, peakKw: 0 },
+        },
+      },
+      advancedParams: { autoresolve: false },
+    });
+    const engine = createEngine(store);
+
+    addTechnology(NODE, "b1", "pv_supply");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    expect(techsOf(store, "b1")).toEqual([
+      { techId: "pv_supply", outputVector: "electricity", source: "user", params: { product: "pv_supply" } },
+    ]);
+    expect(techsOf(store, "b2")).toEqual([]);
+  });
+});
+
+describe("the glyph layer", () => {
+  it("puts one chip per building, keyed by its technologies", () => {
+    const data: ModelData = {
+      buildings: { type: "FeatureCollection", features: [building("b1")] },
+      technologies: { b1: [{ techId: "gas_boiler", outputVector: "heat" }] },
+    };
+
+    const { features, glyphs } = glyphLayer(data);
+
+    expect(features).toHaveLength(1);
+    expect(features[0].properties).toEqual({ icon: "gas_boiler" });
+    expect(features[0].geometry).toEqual({ type: "Point", coordinates: [8.6, 49.4] });
+    expect(glyphs).toEqual({ gas_boiler: ["🔥"] });
+  });
+
+  it("draws several technologies side by side, heat first, centred on a polygon", () => {
+    const footprint: GeoJSON.Feature = {
+      type: "Feature",
+      properties: { osm_id: "b1" },
+      geometry: { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] },
+    };
+    const data: ModelData = {
+      buildings: { type: "FeatureCollection", features: [footprint] },
+      technologies: {
+        b1: [
+          { techId: "pv_supply", outputVector: "electricity" },
+          { techId: "air_source_heat_pump", inputVector: "electricity", outputVector: "heat" },
+        ],
+      },
+    };
+
+    const { features, glyphs } = glyphLayer(data);
+
+    // Heat is ordered before PV whatever order they were assigned in — one chip, drawn as a row.
+    expect(features[0].properties).toEqual({ icon: "air_source_heat_pump|pv_supply" });
+    expect(glyphs["air_source_heat_pump|pv_supply"]).toEqual(["♨️", "☀️"]);
+    expect(features[0].geometry).toEqual({ type: "Point", coordinates: [1, 1] });
+  });
+
+  it("draws nothing for a building with no technologies", () => {
+    const data: ModelData = { buildings: { type: "FeatureCollection", features: [building("b1")] } };
+    expect(glyphLayer(data)).toEqual({ features: [], glyphs: {} });
+  });
+
+  it("skips a technology that has no glyph", () => {
+    const data: ModelData = {
+      buildings: { type: "FeatureCollection", features: [building("b1")] },
+      technologies: { b1: [{ techId: "unknown_tech", outputVector: "heat" }] },
+    };
+    expect(glyphLayer(data)).toEqual({ features: [], glyphs: {} });
+  });
+});
+
+describe("the catalogue's defaults on an assignment", () => {
+  it("carries the product and its default constraints — the legacy pattern the backend reads", async () => {
+    setCatalogueSource({
+      load: async () => [
+        {
+          key: "pv-400",
+          type: "pv_supply",
+          alias: "PV 400",
+          constraints: [{ key: "cont_energy_cap_max", default_value: 8 }],
+        },
+      ],
+    });
+    await loadCatalogue();
+
+    const store = createStore({ ...ready(), advancedParams: { autoresolve: false } });
+    const engine = createEngine(store);
+    holdType(NODE, "pv_supply");
+    await engine.runModule(technologies.module, { id: NODE, moduleId: technologies.module.id });
+
+    const pv = techsOf(store).find((assignment) => assignment.techId === "pv_supply");
+    expect(pv?.params).toEqual({ product: "pv-400", cont_energy_cap_max: 8 });
+
+    // Do not leak the catalogue into other cases.
+    setCatalogueSource(null);
   });
 });

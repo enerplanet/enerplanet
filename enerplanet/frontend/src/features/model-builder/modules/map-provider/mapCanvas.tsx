@@ -12,7 +12,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { StyleSpecification } from "maplibre-gl";
 import { useTranslation } from "@spatialhub/i18n";
-import type { Extent, MapFeature } from "@model-builder/core";
+import type { Extent, MapFeature, SymbolOptions } from "@model-builder/core";
 import type { HostRuntime, MapRenderer } from "./mapHost";
 import { captureCursor, pixelDistance, shouldClose, shouldTrimTail, startMarkerRadius } from "./capture";
 import {
@@ -24,6 +24,7 @@ import {
   extrusionOpacityAt,
   hasOwnVolumes,
 } from "./extrusion";
+import { DEFAULT_GLYPH_SIZE, symbolIdOf, symbolLayer } from "./symbols";
 
 // maplibre-gl loads its worker relative to its own module, which Vite's bundling moves; its own URL works in dev and build.
 maplibregl.setWorkerUrl(workerUrl);
@@ -45,13 +46,60 @@ const BASE_STYLE: StyleSpecification = {
 
 const sourceOf = (id: string): string => `mb-source-${id}`;
 
-/** One module layer is a fill, a line, a circle, and an extrusion — MapLibre styles one geometry type per layer. */
-const styleIdsOf = (id: string): readonly [string, string, string, string] => [
+/** One module layer is a fill, a line, a circle, an extrusion and a glyph lane — one MapLibre layer per geometry type. */
+const styleIdsOf = (id: string): readonly [string, string, string, string, string] => [
   `mb-layer-${id}-fill`,
   `mb-layer-${id}-line`,
   `mb-layer-${id}-circle`,
   extrusionIdOf(id),
+  symbolIdOf(id),
 ];
+
+/** Rasterise one glyph chip and install it as a map image, once per name. */
+function installGlyphChips(map: maplibregl.Map, symbol: SymbolOptions): void {
+  for (const [name, glyph] of Object.entries(symbol.glyphs)) {
+    if (map.hasImage(name)) continue;
+    const image = drawGlyphChip(glyph, symbol);
+    if (image !== null) map.addImage(name, image, { pixelRatio: 2 });
+  }
+}
+
+/** A row of glyphs on one chip, at 2× for crispness — a canvas is what turns emoji into a map image. Several
+ *  glyphs share the chip, each in its own cell, and the cell shrinks as they are added so they stay legible. */
+function drawGlyphChip(glyph: string | readonly string[], symbol: SymbolOptions): ImageData | null {
+  const glyphs = typeof glyph === "string" ? [glyph] : [...glyph];
+  if (glyphs.length === 0) return null;
+
+  const display = Math.max(12, Math.round((symbol.size ?? DEFAULT_GLYPH_SIZE) / Math.sqrt(glyphs.length)));
+  const cell = display * 2; // rasterised at 2× and added at pixelRatio 2
+  const width = cell * glyphs.length;
+  const height = cell;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (ctx === null) return null;
+
+  if (symbol.background !== undefined) {
+    ctx.fillStyle = symbol.background;
+    ctx.beginPath();
+    // A rounded row; `roundRect` is recent, so fall back to a plain rectangle.
+    if (typeof ctx.roundRect === "function") ctx.roundRect(1, 1, width - 2, height - 2, height / 2);
+    else ctx.rect(1, 1, width - 2, height - 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.stroke();
+  }
+
+  // The OS renders colour emoji into the canvas, so a glyph needs no shipped asset and no glyphs font.
+  ctx.font = `${Math.round(cell * 0.6)}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  glyphs.forEach((item, index) => ctx.fillText(item, index * cell + cell / 2, height / 2 + cell * 0.03));
+  return ctx.getImageData(0, 0, width, height);
+}
 
 /** The in-progress capture preview: its own source and layer, so no module layer is ever touched by it. */
 const CAPTURE_SOURCE = "mb-capture-source";
@@ -148,6 +196,12 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
 
     const drawLayer = (active: maplibregl.Map, id: string): void => {
       try {
+        const options = runtime.stack.optionsOf(id);
+
+        // Install any new glyph chips FIRST: a chip added since the last draw (a new combination) must be an
+        // image BEFORE the features that reference it are set, or they render as nothing.
+        if (options?.symbol !== undefined) installGlyphChips(active, options.symbol);
+
         const data: GeoJSON.FeatureCollection = {
           type: "FeatureCollection",
           features: [...featuresOf(runtime, id)],
@@ -166,10 +220,14 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
         }
 
         // A layer that asked for volume gets a fourth layer over the same source, guarded on the layer itself.
-        const extrusion = runtime.stack.optionsOf(id)?.extrusion;
-        if (extrusion !== undefined && active.getLayer(extrusionIdOf(id)) === undefined) {
-          active.addLayer(extrusionLayer(id, sourceOf(id), extrusion));
+        if (options?.extrusion !== undefined && active.getLayer(extrusionIdOf(id)) === undefined) {
+          active.addLayer(extrusionLayer(id, sourceOf(id), options.extrusion));
           setExtrusionOpacity(active, active.getPitch());
+        }
+
+        // A layer with a glyph lane gets a symbol layer over the same source.
+        if (options?.symbol !== undefined && active.getLayer(symbolIdOf(id)) === undefined) {
+          active.addLayer(symbolLayer(id, sourceOf(id), options.symbol));
         }
       } catch (error) {
         console.error(`map layer "${id}" failed to draw`, error);
@@ -270,7 +328,9 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
         return;
       }
 
-      const hit = event.target.queryRenderedFeatures(event.point, { layers: [...styleIdsOf(interactive)] });
+      // Only the layers that exist: a glyph lane may not have been added, and querying a missing layer warns.
+      const layers = styleIdsOf(interactive).filter((layerId) => event.target.getLayer(layerId) !== undefined);
+      const hit = layers.length === 0 ? [] : event.target.queryRenderedFeatures(event.point, { layers });
       const first = hit[0];
       if (first === undefined || first.geometry === undefined) {
         runtime.publish({ coordinates });

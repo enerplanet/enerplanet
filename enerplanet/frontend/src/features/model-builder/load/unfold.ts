@@ -50,12 +50,9 @@ function byClassOf(value: unknown): ClassDemand[] | undefined {
   return classes.length > 0 ? classes : undefined;
 }
 
-/** A technology assignment, back from the legacy's shape. */
-function unfoldTechnology(value: unknown): TechAssignment | undefined {
+/** A technology assignment, back from one legacy `techs` entry (product + constraints, and any PV arrays). */
+function unfoldTechnology(techId: string, value: unknown): TechAssignment | undefined {
   const record = (value ?? {}) as Record<string, unknown>;
-  const techId = stringOf(record.key) ?? stringOf(record.techId);
-  if (techId === undefined) return undefined;
-
   const product = stringOf(record.product);
   const constraints = Array.isArray(record.constraints)
     ? Object.fromEntries(
@@ -69,6 +66,8 @@ function unfoldTechnology(value: unknown): TechAssignment | undefined {
   const params: Record<string, unknown> = {
     ...(product === undefined ? {} : { product }),
     ...constraints,
+    ...(record.arrays !== undefined ? { arrays: record.arrays } : {}),
+    ...(record.products !== undefined ? { products: record.products } : {}),
   };
 
   return {
@@ -77,6 +76,31 @@ function unfoldTechnology(value: unknown): TechAssignment | undefined {
     // Not recoverable from a legacy model: `source` is our field. The catalogue is where it came from.
     source: "catalogue",
   };
+}
+
+/** A building's assignments, back from the legacy's `techs` object — or an older `technologies` array, so models
+ *  saved before the shape was corrected still load. */
+function unfoldTechs(value: unknown): TechAssignment[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => {
+        const record = (entry ?? {}) as Record<string, unknown>;
+        const techId = stringOf(record.key) ?? stringOf(record.techId);
+        return techId === undefined ? undefined : unfoldTechnology(techId, record);
+      })
+      .filter((entry): entry is TechAssignment => entry !== undefined);
+  }
+
+  if (value !== null && typeof value === "object") {
+    const out: TechAssignment[] = [];
+    for (const [techId, entry] of Object.entries(value as Record<string, unknown>)) {
+      const assignment = unfoldTechnology(techId, entry);
+      if (assignment !== undefined) out.push(assignment);
+    }
+    return out;
+  }
+
+  return [];
 }
 
 /** One building's demand, lifted off its feature. */
@@ -128,11 +152,7 @@ function readingsOf(feature: GeoJSON.Feature): {
 
   const properties = (feature.properties ?? {}) as Record<string, unknown>;
   const { electricity, heat } = paramsOf(properties);
-  const technologies = Array.isArray(properties.technologies)
-    ? properties.technologies
-        .map(unfoldTechnology)
-        .filter((entry): entry is TechAssignment => entry !== undefined)
-    : [];
+  const technologies = unfoldTechs(properties.techs ?? properties.technologies);
 
   return {
     id,
