@@ -8,7 +8,7 @@ import { subflowCandidates } from "./subflow";
 import type { WorkflowDocument, WorkflowNodeDocument } from "./types";
 
 function entry(id: string, params: Param[] = []): BuilderModule {
-  const module: Module = { id, name: id, params, affect: {}, layout: ["sidebar"] };
+  const module: Module = { id, name: id, params, produces: params.map((p) => p.port), affect: {}, layout: ["sidebar"] };
   return { module, Component: () => null };
 }
 

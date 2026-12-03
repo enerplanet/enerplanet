@@ -14,6 +14,13 @@
     { "id": "model-save", "moduleId": "model-save", "label": "Save model" },
     { "id": "run-calliope", "moduleId": "run-meme-calliope", "label": "Run model (Calliope)" },
     { "id": "run-pypsa", "moduleId": "run-meme-pypsa", "label": "Run model (PyPSA)" },
-    { "id": "result-overview", "moduleId": "result-overview", "label": "Result overview" }
+    { "id": "result-overview", "moduleId": "result-overview", "label": "Result overview" },
+    { "id": "model-variant", "moduleId": "model-variant", "label": "Make a variant" },
+    { "id": "building-configurator-variant", "moduleId": "building-configurator", "label": "Adjust the variant's buildings" },
+    { "id": "technologies-variant", "moduleId": "technologies", "label": "Adjust the variant's technologies" },
+    { "id": "model-save-variant", "moduleId": "model-save", "label": "Save the variant" },
+    { "id": "run-calliope-variant", "moduleId": "run-meme-calliope", "label": "Run the variant (Calliope)" },
+    { "id": "run-pypsa-variant", "moduleId": "run-meme-pypsa", "label": "Run the variant (PyPSA)" },
+    { "id": "compare-variant", "moduleId": "compare-variant", "label": "Compare with the original" }
   ]
 }

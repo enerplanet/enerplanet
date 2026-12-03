@@ -151,8 +151,8 @@ function createRequest(original: ModelPayload, copy: FamilyCopy): Record<string,
   };
 }
 
-export const backendModelVariantGateway: ModelVariantGateway = {
-  async createVariant(modelId) {
+const backendModelVariantGateway: ModelVariantGateway = {
+  async createVariant(modelId, name) {
     const originalResponse = await axios.get<ModelEnvelope>(`/models/${modelId}`);
     const original = originalResponse.data?.data;
     if (original === undefined || original.id === undefined) {
@@ -163,7 +163,10 @@ export const backendModelVariantGateway: ModelVariantGateway = {
     const listResponse = await axios.get<ModelListEnvelope>(`/models`);
     const copy = familyCopyOf(original, listResponse.data?.data ?? []);
 
-    const createdResponse = await axios.post<ModelEnvelope>(`/models`, createRequest(original, copy));
+    // The user's own name wins when the sidebar collected one; otherwise the family's versioned default stands.
+    const title = name !== undefined && name.trim().length > 0 ? name.trim() : copy.title;
+
+    const createdResponse = await axios.post<ModelEnvelope>(`/models`, createRequest(original, { ...copy, title }));
     const created = createdResponse.data?.data;
     if (created === undefined || created.id === undefined) {
       throw new Error(`the variant of model ${modelId} was created but the backend answered no id`);
@@ -173,7 +176,7 @@ export const backendModelVariantGateway: ModelVariantGateway = {
       variantModelId: created.id,
       rootModelId: copy.parentModelId,
       // As the backend recorded it; the computed title is the fallback for a payload that omits it.
-      title: created.title ?? copy.title,
+      title: created.title ?? title,
     };
   },
 };

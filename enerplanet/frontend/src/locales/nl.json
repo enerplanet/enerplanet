@@ -3011,12 +3011,6 @@
     "grid-generation": {
       "title": "Het synthetische net",
       "description": "Genereert gebouwen, transformatoren en kabels uit het getekende gebied.",
-      "generate": "Net genereren",
-      "regenerate": "Net opnieuw genereren",
-      "generating": "Bezig met genereren…",
-      "lossConfirm": "Toch vervangen",
-      "loss": "Opnieuw genereren vervangt dit net en gooit het daarop gebouwde vraag- en technologiewerk weg.",
-      "failed": "Het net kon niet worden gegenereerd: {{reason}}",
       "bottom": {
         "none": "Nog geen net.",
         "buildings": "gebouwen",
@@ -3027,7 +3021,8 @@
       "map": {
         "title": "Het net",
         "empty": "Genereer een net om het hier te zien."
-      }
+      },
+      "autoHint": "Deze stap loopt vanzelf zodra het gebied er is."
     },
     "map-provider": {
       "start": "Start",
@@ -3042,11 +3037,10 @@
       "title": "Gebouwconfigurator",
       "configured": "{{configured}} van {{total}} gebouwen geconfigureerd",
       "hint": "Klik op een gebouw op de kaart om het in detail te configureren.",
-      "continue": "Doorgaan",
       "edited": "{{count}} gebouw(en) bewerkt, nog niet vastgelegd"
     },
     "area-draw": {
-      "drawAnother": "Nog een gebied tekenen",
+      "drawing": "Tekenen…",
       "drawnCount": "Getekend: {{count}}",
       "mapMissing": "De kaart is nog niet gereed — probeer het zo meteen opnieuw.",
       "ringTooSmall": "Die polygoon had geen oppervlakte, dus er is niets toegevoegd.",
@@ -3054,24 +3048,19 @@
       "description": "Teken het gebied waarin het model wordt gebouwd. Een of meer polygonen — al het overige wordt daarbinnen gegenereerd.",
       "mapTitle": "Gebied",
       "mapHint": "Teken het gebied op de kaart. Klik om hoekpunten te plaatsen; klik op de startmarkering om het te sluiten, of rechtsklik. Escape annuleert.",
-      "draw": "Gebied tekenen",
-      "drawing": "Tekenen…",
+      "availabilityHint": "Gearceerde gebieden hebben 3D-gegevens beschikbaar.",
       "unapplied": "Dit gebied is nog niet toegepast.",
       "applied": "Het gebied is toegepast.",
       "polygons": "Getekende polygonen",
       "nothing": "Nog geen polygoon getekend.",
       "polygon": "{{index}}.",
-      "points": "{{count}} punten",
       "area": "{{area}} km²",
       "total": "Totale oppervlakte",
-      "apply": "Gebied toepassen",
       "confirmApply": "Toch toepassen",
       "confirmBody": "Dit gebied toepassen verwijdert het bestaande net ({{count}} gebouwen) en alles wat daarop is gebouwd.",
       "confirmCancel": "Huidig gebied behouden",
-      "undo": "Laatste ongedaan maken",
-      "clear": "Alles wissen",
-      "discard": "Wijzigingen verwerpen",
-      "rulesHint": "Het net, de vraag en de technologieën worden binnen dit gebied gegenereerd. Het wijzigen ervan verwijdert wat op het oude is gebouwd."
+      "rulesHint": "Het net, de vraag en de technologieën worden binnen dit gebied gegenereerd. Het wijzigen ervan verwijdert wat op het oude is gebouwd.",
+      "remove": "Dit gebied verwijderen"
     },
     "model-start": {
       "title": "Modelstart",
@@ -3080,6 +3069,7 @@
       "period": {
         "label": "Periode",
         "none": "Nog geen periode gekozen.",
+        "test": "Test (2 dagen)",
         "q1": "K1",
         "q2": "K2",
         "q3": "K3",
@@ -3089,7 +3079,7 @@
       "regionNone": "kies een regio",
       "regionsLoading": "Regio's worden geladen…",
       "regionsUnavailable": "Regio's zijn momenteel niet beschikbaar.",
-      "apply": "Toepassen",
+      "region3d": "3D-stadsdata",
       "rulesHint": "Dit is het ingangsknooppunt: het vereist niets, en alles daarna leest wat het aanlegt."
     },
     "save": {
@@ -3168,8 +3158,6 @@
       "title": "Model opslaan",
       "description": "Slaat het model en de sessie op, zodat het opnieuw geladen kan worden.",
       "ready": "Alles wat het model nodig heeft is aanwezig.",
-      "saving": "Opslaan…",
-      "save": "Model opslaan",
       "saved": "Opgeslagen.",
       "conversion": "model.json",
       "required": "verplicht",
@@ -3177,7 +3165,8 @@
       "bottom": {
         "ready": "klaar om op te slaan",
         "missing": "{{count}} ontbreekt"
-      }
+      },
+      "unsaved": "Nog niet opgeslagen"
     },
     "weather": {
       "title": "Weer",
@@ -3189,7 +3178,6 @@
         "p90": "Hoog (p90)"
       },
       "scenarioHint": "Een scenariojaar heeft geen eigen kalenderjaar; de periode van het model bepaalt de datums.",
-      "continue": "Doorgaan",
       "archiveLabel": "Archief",
       "noFetchHint": "Hier worden geen weergegevens opgehaald — de config verwijst naar een dataset en de backend haalt de reeks op bij de run."
     },
@@ -3218,7 +3206,6 @@
       "assignAll": "Aan allemaal toewijzen",
       "loading": "Catalogus wordt geladen…",
       "unavailable": "De catalogus is niet bereikbaar; er kunnen geen technologieën worden toegewezen.",
-      "continue": "Doorgaan",
       "noSelectionHint": "Er wordt één technologie per type op alle gebouwen toegepast. Selectie per gebouw is er nog niet."
     },
     "workflows": {
@@ -3226,6 +3213,7 @@
       "subtitle": "Stel de stromen samen die de Model Builder uitvoert",
       "new": "Nieuwe workflow",
       "newSubflow": "Nieuwe subflow",
+      "newEnd": "Nieuwe eindworkflow",
       "buildYourOwn": "Bouw je eigen module",
       "loading": "Workflows laden...",
       "loadError": "De workflows konden niet worden geladen: {{reason}}",
@@ -3246,7 +3234,8 @@
         "id": "id: {{id}}",
         "create": "Aanmaken",
         "cancel": "Annuleren",
-        "subflowNote": "Een subflow is een fragment: hij wordt in een andere workflow ingevoegd en gevalideerd waar hij wordt ingevoegd, niet op zichzelf."
+        "subflowNote": "Een subflow is een fragment: hij wordt in een andere workflow ingevoegd en gevalideerd waar hij wordt ingevoegd, niet op zichzelf.",
+        "endNote": "De eindworkflow is het staartstuk dat elk opgelost model uitvoert (opslaan → run → run → resultaat). De builder voegt hem toe zodra de invalidatie is opgelost."
       },
       "editor": {
         "addNode": "Knooppunt toevoegen",
@@ -3336,7 +3325,6 @@
       "locations": "Resultaatlocaties",
       "carriers": "Energiedragers",
       "link": "Volledige resultatenpagina openen",
-      "continue": "Doorgaan",
       "bottom": {
         "loading": "laden…",
         "noGateway": "geen resultatengateway",
@@ -3348,7 +3336,6 @@
       "title": "Modelvariant",
       "description": "Maakt een familiekopie van dit model. De variant wordt een eigen opgeslagen model, geversioneerd binnen de familie.",
       "create": "Variant aanmaken",
-      "continue": "Doorgaan",
       "switchedTo": "Deze pagina staat nu op de variant.",
       "titleLabel": "Titel",
       "idLabel": "Variant-id",
@@ -3356,7 +3343,9 @@
       "bottom": {
         "notSet": "nog geen variant",
         "ready": "variant {{id}}"
-      }
+      },
+      "nameLabel": "Naam van de variant",
+      "waiting": "Maak de variant aan om verder te gaan."
     },
     "compare-variant": {
       "title": "Variant vergelijken",
@@ -3372,7 +3361,6 @@
       "noGateway": "Geen vergelijkingsgateway: een host installeert er een met setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Nog niet gedraaid.",
       "link": "Volledige vergelijkingspagina openen",
-      "continue": "Doorgaan",
       "bottom": {
         "loading": "laden…",
         "noGateway": "geen vergelijkingsgateway",
@@ -3384,6 +3372,16 @@
     },
     "recommended": {
       "title": "Voorgestelde volgende stappen"
+    },
+    "resolution": {
+      "blocked": "Niets beschikbaars kan {{ports}} leveren, dus de flow kan hier niet afronden.",
+      "adding": "De flow kan pas afronden als deze stappen draaien:",
+      "apply": "Toevoegen",
+      "dismiss": "Niet nu"
+    },
+    "frame": {
+      "continue": "Doorgaan",
+      "waiting": "Wacht op de vorige stappen."
     }
   }
 }

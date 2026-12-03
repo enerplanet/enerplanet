@@ -100,6 +100,8 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
     let detach: (() => void) | null = null;
     let cancelled = false;
     let stopCapture: (() => void) | null = null;
+    /** How to interrupt the capture in flight: what makes an armed capture end when its step leaves. */
+    let abortCapture: (() => void) | null = null;
     let hasFitOnce = false;
     const rendered = new Set<string>();
 
@@ -187,15 +189,22 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
       for (const id of order) if (runtime.stack.optionsOf(id)?.onTop === true) raise(id);
     };
 
-    /** Draw the stack as it now stands. `ready` is the map's `load` event, which makes the first draw happen. */
-    const draw = (ready: boolean): void => {
-      if (map === null || (!ready && !map.isStyleLoaded())) return;
+    /**
+     * Draw the stack as it now stands, and say whether it happened. `ready` is the map's `load` event, which makes
+     * the first draw happen; without it a style that is still settling is left alone. The caller has to know which
+     * way it went: the change is a fact about the stack and the stack moves on either way, so a draw that did not
+     * happen will not happen on its own.
+     */
+    const draw = (ready: boolean): boolean => {
+      if (map === null) return false;
+      if (!ready && !map.isStyleLoaded()) return false;
       const active = map;
       const order = runtime.stack.getLayerOrder();
       dropGone(active, new Set(order));
       for (const id of order) drawLayer(active, id);
       orderLayers(active, order, runtime.stack.interactiveLayer());
       applyCity3d(active);
+      return true;
     };
 
     /** Redraw once per burst of stack changes, not once per change (a module fills a layer over several changes). */
@@ -209,7 +218,13 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
       queued = true;
       queueMicrotask(() => {
         queued = false;
-        draw(false);
+        if (draw(false)) return;
+        // The style was still settling, so nothing was drawn — and the layer a module just filled is in the stack
+        // regardless. Nothing brings that change back on its own, so wait for the map to settle and force the draw
+        // then: without this a layer can sit in the stack with nothing of it on the map, indefinitely.
+        map?.once("idle", () => {
+          if (!cancelled) draw(true);
+        });
       });
     };
 
@@ -386,6 +401,7 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
           if (active.getLayer(CAPTURE_LAYER)) active.removeLayer(CAPTURE_LAYER);
           if (active.getSource(CAPTURE_SOURCE)) active.removeSource(CAPTURE_SOURCE);
           stopCapture = null;
+          abortCapture = null;
         };
 
         if (!active.getSource(CAPTURE_SOURCE)) {
@@ -413,9 +429,16 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
         active.on("contextmenu", onCaptureContextMenu);
         window.addEventListener("keydown", onKey);
         stopCapture = stop;
+        abortCapture = cancel;
       });
     };
 
+    /** Let go of an armed capture — the module that asked for it is the only one that knows it is unwanted now. */
+    const cancelCapture = (): void => {
+      abortCapture?.();
+    };
+
+    /** Frame this geometry (GeoJSON). A provider that cannot move its camera is not a camera. */
     const fit = (extent: Extent): void => {
       if (map === null) return;
       const [west, south, east, north] = extent;
@@ -474,7 +497,7 @@ export const MapCanvas: React.FC<{ runtime: HostRuntime }> = ({ runtime }) => {
         };
       }
 
-      const renderer: MapRenderer = { sync, fit, capture };
+      const renderer: MapRenderer = { sync, fit, capture, cancelCapture };
       detach = runtime.attach(renderer);
     };
 

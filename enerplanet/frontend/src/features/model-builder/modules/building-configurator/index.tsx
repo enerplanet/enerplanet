@@ -7,11 +7,13 @@
 import { useEffect, useMemo, useSyncExternalStore, type FC } from "react";
 
 import {
+  defineModule,
+  LAYERS,
+  setFeatures,
   type BuilderModule,
   type MapClick,
   type MapService,
   type ModelData,
-  type Module,
   type ModuleViewProps,
   type OverlayControl,
   type ValidationIssue,
@@ -25,10 +27,7 @@ export type { BuildingConfigurator, BuildingEdit, BuildingViewProps } from "./vi
 
 const NODE = "building-configurator";
 
-/** The buildings layer's id — a module names a layer after the port it holds. */
-const LAYER = "buildings";
-
-/** The highlight layer: the configured buildings, drawn above the grid's own layer (`onTop`). */
+/** The highlight layer: the configured buildings, this module's own name, drawn above the grid's layer (`onTop`). */
 const CONFIGURED_LAYER = "buildings-configured";
 
 /** The highlight colour: green, the "done" the old sidebar showed as a tick. */
@@ -64,7 +63,7 @@ export function holdEdit(osmId: string, edit: BuildingEdit): void {
 }
 
 /** Forget what is pending. The module's run calls this once the edits are committed. */
-export function clearEdits(): void {
+function clearEdits(): void {
   picked = { ...picked, pending: new Map() };
   announce();
 }
@@ -177,7 +176,7 @@ export function issuesFor(store: Readonly<ModelData>): ValidationIssue[] {
   return [];
 }
 
-const contract: Module = {
+const contract = defineModule({
   id: NODE,
   // The grid, and whatever demand already exists — a baseline it may adopt rather than invent.
   params: [
@@ -185,7 +184,29 @@ const contract: Module = {
     { port: "buildingParams" },
     { port: "technologies" },
   ],
+  produces: ["buildings", "buildingParams", "technologies"],
   layout: ["map", "overlay", "sidebar", "bottom"],
+
+  // The highlight is this module's own layer, sitting above the grid's buildings. The layer that takes clicks
+  // is the grid's `buildings` — not this module's — because this module is the one that edits them.
+  layers: [{ id: CONFIGURED_LAYER, above: LAYERS.buildings }],
+  interactive: LAYERS.buildings,
+
+  // What this module puts on the map, as a pure function of the store: the configured buildings highlighted.
+  // Store-derived, so the FRAME redraws it on every change rather than the `map` region doing so on a mount.
+  draw: (map, data) => {
+    const configured = buildingsOf(data).filter((feature) => {
+      const id = idOf(feature);
+      return id !== null && isConfigured(data, id, feature);
+    });
+    setFeatures(
+      map,
+      CONFIGURED_LAYER,
+      { type: "FeatureCollection", features: configured },
+      { color: CONFIGURED_COLOR, onTop: true },
+    );
+  },
+
   affect: {
     // A redrawn grid means the buildings the edits described are gone, so both outputs go with it.
     buildings: ["buildingParams", "technologies"],
@@ -228,21 +249,14 @@ const contract: Module = {
     clearEdits();
   },
   validate: (ctx) => issuesFor(ctx.store),
-};
+});
 
 // ── The regions. Each is its own component (the module renders once per declared region).
 
-/** Makes the buildings layer the one that accepts clicks, opens the overlay on a hit, and keeps the highlight up. */
-const MapRegion: FC<{ map: MapService; overlay: OverlayControl; data: Readonly<ModelData> }> = ({
-  map,
-  overlay,
-  data,
-}) => {
+/** Opens the overlay when a building is clicked — the one interaction this module owns. Which layer takes
+ *  clicks, and the highlight itself, are the frame's, from this module's declaration above. */
+const MapRegion: FC<{ map: MapService; overlay: OverlayControl }> = ({ map, overlay }) => {
   useEffect(() => {
-    map.createLayer(LAYER);
-    map.setInteractiveLayer(LAYER);
-    map.createLayer(CONFIGURED_LAYER, { color: CONFIGURED_COLOR, onTop: true });
-
     const stop = map.onElementClick((click: MapClick) => {
       const id = idOf(click.feature);
       if (id === null) return;
@@ -250,25 +264,8 @@ const MapRegion: FC<{ map: MapService; overlay: OverlayControl; data: Readonly<M
       overlay.open();
     });
 
-    // Leaving the layer interactive on unmount would leave a later click opening nothing.
-    return () => {
-      stop();
-      map.setInteractiveLayer(null);
-      map.removeLayer(CONFIGURED_LAYER);
-    };
+    return stop;
   }, [map, overlay]);
-
-  // The highlight, redrawn whenever the store changes.
-  useEffect(() => {
-    const configured = buildingsOf(data).filter((feature) => {
-      const id = idOf(feature);
-      return id !== null && isConfigured(data, id, feature);
-    });
-    map.clearLayer(CONFIGURED_LAYER);
-    if (configured.length > 0) {
-      map.addFeatures(CONFIGURED_LAYER, { type: "FeatureCollection", features: configured });
-    }
-  }, [map, data]);
 
   return null;
 };
@@ -414,16 +411,15 @@ const SidebarRegion: FC<{ data: Readonly<ModelData> }> = ({ data }) => {
   );
 };
 
-/** The hint that makes the click discoverable — there is no button that could act before a pick. */
+/** The `bottom` strip: how much is waiting to commit, and what the step is for — the frame's continue commits it. */
 const BottomRegion: FC<{
-  run: () => Promise<void>;
   pending: number;
   issues: readonly ValidationIssue[];
-}> = ({ run, pending, issues }) => {
+}> = ({ pending, issues }) => {
   const { t } = useTranslation();
   const ready = issues.length === 0;
   return (
-    <div className="flex h-full items-center justify-between gap-3 bg-muted/40 px-3">
+    <div className="flex h-full items-center gap-3 bg-muted/40 px-3">
       <span className="text-xs text-muted-foreground">
         {pending > 0
           ? t(
@@ -433,27 +429,18 @@ const BottomRegion: FC<{
             )
           : ready
             ? t("modelBuilder.building-configurator.hint", "Click a building on the map to configure it in detail.")
-            : // A disabled button says what it waits for; the gate's own message.
-              issues[0]?.message}
+            : issues[0]?.message}
       </span>
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={!ready}
-        className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {t("modelBuilder.building-configurator.continue", "Continue")}
-      </button>
     </div>
   );
 };
 
-const Component: FC<ModuleViewProps> = ({ region, data, run, map, overlay }) => {
+const Component: FC<ModuleViewProps> = ({ region, data, map, overlay }) => {
   // Subscribed in every region so the bottom bar's count keeps up with edits made in the overlay.
   const state = usePicked();
 
   if (region === "map" && map !== undefined && overlay !== undefined) {
-    return <MapRegion map={map} overlay={overlay} data={data} />;
+    return <MapRegion map={map} overlay={overlay} />;
   }
   if (region === "overlay" && overlay !== undefined) {
     return <OverlayRegion overlay={overlay} data={data} />;
@@ -462,7 +449,7 @@ const Component: FC<ModuleViewProps> = ({ region, data, run, map, overlay }) => 
     return <SidebarRegion data={data} />;
   }
   if (region === "bottom") {
-    return <BottomRegion run={run} pending={state.pending.size} issues={issuesFor(data)} />;
+    return <BottomRegion pending={state.pending.size} issues={issuesFor(data)} />;
   }
   return null;
 };

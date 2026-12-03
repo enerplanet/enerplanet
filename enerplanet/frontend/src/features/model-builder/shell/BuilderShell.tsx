@@ -11,13 +11,18 @@
  * in two: `BuilderShell` fetches the default workflow and `BuilderFrame` runs it.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "@spatialhub/i18n";
 import type { ModelData } from "@model-builder/core";
-import { setGridEngine, drawGrid } from "../modules/grid-generation";
+import {
+  continueReadyFor,
+  continueReadyVersion,
+  subscribeContinueReady,
+} from "@model-builder/core";
+import { setGridEngine } from "../modules/grid-generation";
 import { setWeatherSource } from "../modules/weather";
-import { setRegionSource } from "../modules/model-start";
+import { setRegionSource, useRegions } from "../modules/model-start";
 import { setDemandSource } from "../modules/building-demand";
 import { useWorkspaceStore } from "@/components/workspace/store/workspace-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -27,21 +32,26 @@ import { installMemePypsaLegGateway } from "./memePypsaLegGateway";
 import { installResultOverviewGateway } from "./resultOverviewGateway";
 import { installModelVariantGateway } from "./modelVariantGateway";
 import { installCompareVariantGateway } from "./compareVariantGateway";
+import { ContinueButton } from "./ContinueButton";
+import { continueGate } from "./runGate";
 import { setCatalogueSource } from "../modules/technologies";
 import { areaGeometry } from "../modules/area-draw";
 import { pylovoGridEngine } from "./gridEngine";
 import { backendWeatherSource } from "./weatherSource";
 import { backendRegionSource } from "./regionSource";
+import { availabilityFeatures } from "./availabilityLayer";
 import { pylovoDemandSource } from "./demandSource";
 import { backendCatalogueSource } from "./catalogueSource";
+import { AVAILABILITY_COLOR, LAYERS, setFeatures, stackOrder, type LayerClaim } from "../core/layers";
 import { createEngine, type Engine } from "../core/engine";
 import { createStore, type Store } from "../core/store";
 import type { Flow } from "../core/flow";
 import { transcript } from "../core/flow";
 import { createHttpGateway } from "../save/httpGateway";
 import { loadSession } from "../load/loader";
-import { saveSession } from "./actions";
+import { runPlacementOf, saveSession } from "./actions";
 import { autoRunFor, createAutoGuard } from "./autoRun";
+import { isAutoModule } from "../core/module";
 import { createVariantSessionGuard, persistVariantSession } from "./variantSession";
 import { useStoreVersion } from "./useStoreVersion";
 import { viewedProjection } from "./viewedProjection";
@@ -50,7 +60,9 @@ import { LedgerBar } from "./LedgerBar";
 import { StepsPanel } from "./StepsPanel";
 import { MAP_PROVIDER, MODULES, bindModelSaveSession } from "./moduleRegistry";
 import { frameView, type FrameMode } from "./frameMode";
-import { loadDefaultWorkflow, type Workflow } from "./workflow";
+import { loadDefaultWorkflow, loadEndBlock, type Workflow, type WorkflowBlock } from "./workflow";
+import { resolveSession, type SessionResolution } from "./resolution";
+import { ResolutionBar } from "./ResolutionBar";
 import { appendRecommended, recommendedFor, takeableSections } from "../workflows/recommended";
 import type { RecommendedSection } from "../workflows/types";
 import { createInvalidator } from "../core/invalidate";
@@ -125,6 +137,9 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     installCompareVariantGateway();
   }, []);
   const map = host.service;
+  /** The region list the picker also uses. The frame draws the availability base layer from it — the one thing on
+   *  the map that is live site data rather than a projection of the store. */
+  const { regions } = useRegions();
   const [mode, setMode] = useState<FrameMode>({ kind: "workflow" });
 
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspace?.id);
@@ -139,6 +154,28 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
 
   // Workflow mode is the default, so the first session is seeded from the flow.
   const [session, setSession] = useState<Session>(() => sessionFor(workflow, workflow.initial, identity));
+
+  /** The end block: the document every resolved flow has to finish on. */
+  const [endBlock, setEndBlock] = useState<WorkflowBlock | undefined>(undefined);
+
+  // Read once — the end block belongs to the deployment, not to this session, and cannot change under one.
+  useEffect(() => {
+    let cancelled = false;
+    void loadEndBlock()
+      .then((block) => {
+        if (!cancelled) setEndBlock(block);
+      })
+      .catch(() => {
+        // A missing end block is a data condition, not a failure: the resolution then has nothing to append,
+        // and the frame carries on exactly as it did before any of this existed.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** The resolution the frame is holding for an answer — set only when one is broad enough to ask about. */
+  const [pendingResolution, setPendingResolution] = useState<SessionResolution | null>(null);
 
   /** The node a run is holding the view on: set while that run is in flight, cleared once its effects have landed. */
   const [held, setHeld] = useState<string | undefined>(undefined);
@@ -189,17 +226,11 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         setViewed(undefined);
         setError(null);
 
-        // Opening a model draws the model itself, not only its camera. A saved session resumes at its
-        // frontier — past area-draw and grid-generation — so the modules that own those layers are not
-        // mounted and nothing would put them on the map. Both helpers are the owning modules' own, so
-        // the frame and the modules cannot drift.
+        // Opening a model frames it. A saved session resumes at its frontier — past area-draw and grid-generation —
+        // so the modules that own those layers are not mounted. The map's GEOMETRY is the reconcile effect's
+        // business now (it draws from the store, whatever step is on screen), so only the CAMERA is asked for here:
+        // framing a resumed model is a view, not a layer.
         const loaded = outcome.session.store.data;
-        drawGrid(map, {
-          buildings: loaded.buildings,
-          transformers: loaded.transformers,
-          lines: loaded.lines,
-          mvLines: loaded.mvLines,
-        });
         const area = areaGeometry(loaded.coordinates);
         if (area !== undefined) map.fitTo(area);
 
@@ -288,11 +319,20 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     const moduleId = view.moduleId;
     try {
       if (at !== undefined && moduleId !== undefined) setHeld(at);
-      // In a workflow the transaction is stamped with the node id and its module; in test mode nothing is stamped.
-      await session.engine.runModule(
-        entry.module,
-        at === undefined || moduleId === undefined ? undefined : { id: at, moduleId },
-      );
+      // In a workflow the run is stamped with the placement it targets — itself the first time, a SUCCESSOR
+      // placement after that, so a re-run is a new entry in the list rather than a second commit under an id
+      // history already knows. In test mode nothing is stamped.
+      if (at === undefined || moduleId === undefined) {
+        await session.engine.runModule(entry.module);
+      } else {
+        await runPlacementOf({
+          placed: session.flow,
+          registry: workflow.registry,
+          store: session.store,
+          engine: session.engine,
+          placement: { id: at, moduleId },
+        });
+      }
       // The view snaps to the tip: a run is a change, so the session stops looking at an older placement.
       setViewed(undefined);
       setError(null);
@@ -401,7 +441,14 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
       setHeld(nodeId);
       void (async () => {
         try {
-          await session.engine.runModule(module, { id: nodeId, moduleId: module.id, auto: true });
+          // The same targeting rule as `run` — an auto step that has to run again is appended too.
+          await runPlacementOf({
+            placed: session.flow,
+            registry: workflow.registry,
+            store: session.store,
+            engine: session.engine,
+            placement: { id: nodeId, moduleId: module.id },
+          });
           setAutoStatus((current) =>
             current?.id === nodeId ? { id: nodeId, state: "done" } : current,
           );
@@ -416,7 +463,7 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         }
       })();
     },
-    [session.engine],
+    [session.engine, session.flow, session.store, workflow.registry],
   );
 
   /** The auto-run: the session runs the `auto` node it lands on, once, in workflow mode only. */
@@ -428,6 +475,73 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     if (!autoGuard.current.claim(plan)) return;
     launchAuto(plan.id, plan.module);
   }, [launchAuto, mode.kind, session.store, storeVersion, workflow]);
+
+  /**
+   * The resolution, after every change: what the flow still owes, and what has to be added so it can finish.
+   *
+   * A narrow one applies itself — the ordinary case is one placement that went stale, and the steps panel
+   * already shows which. A broad one waits for the user instead of reshaping the flow underneath them.
+   */
+  useEffect(() => {
+    if (mode.kind !== "workflow") return;
+
+    const resolution = resolveSession({
+      flow: session.flow,
+      catalogue: workflow.flow,
+      end: endBlock?.flow ?? [],
+      registry: workflow.registry,
+      store: session.store,
+    });
+
+    // Nothing to append: the walk below the bar carries on by itself, and the panel shows what is stale.
+    if (!resolution.changes) return;
+    if (resolution.broad) {
+      setPendingResolution(resolution);
+      return;
+    }
+    setSession((current) => ({ ...current, flow: resolution.flow }));
+  }, [endBlock, mode.kind, session.flow, session.store, storeVersion, workflow]);
+
+  /** The module test mode is showing, if any — the only thing there is to draw outside a workflow. */
+  const testModuleId = mode.kind === "test" ? mode.moduleId : undefined;
+
+  /**
+   * The map is a projection of the store, so the FRAME draws it — one reconcile, on every change.
+   *
+   * In a workflow that means every module the flow places, not only the module on screen: the store holds what
+   * earlier steps made. It matters as soon as the walk moves on — `weather` declares no `map` region at all, and
+   * `building-configurator` does not own the buildings layer, it only makes a layer it did not fill clickable. In
+   * test mode it means the one module on screen. Deduped by module id, because a flow places the same module more
+   * than once (the variant block) and one layer does not want drawing twice.
+   *
+   * The frame also owns the two things a module used to reach for itself: which layer takes clicks — the focused
+   * step's own declaration decides, since only ONE layer can — and the stack ORDER, which is the catalogue's
+   * rather than whichever step drew last.
+   */
+  useEffect(() => {
+    const data = session.store.data;
+
+    // The base layer first, so it is created beneath everything the steps draw, and from the same region list the
+    // picker uses. It is the frame's own: live site data — the current state of the database — which is why it is
+    // not store-derived and never enters history.
+    setFeatures(map, LAYERS.availability, availabilityFeatures(regions), { color: AVAILABILITY_COLOR });
+
+    const drawn = new Set<string>();
+    const claims: LayerClaim[] = [];
+    const draw = (moduleId: string): void => {
+      const module = workflow.registry[moduleId];
+      if (module === undefined || drawn.has(moduleId)) return;
+      drawn.add(moduleId);
+      claims.push(...(module.layers ?? []));
+      module.draw?.(map, data);
+    };
+
+    for (const node of flow) draw(node.moduleId);
+    if (testModuleId !== undefined) draw(testModuleId);
+
+    map.setLayerOrder(stackOrder(map.getLayerOrder(), claims));
+    map.setInteractiveLayer(view.entry?.module.interactive ?? null);
+  }, [flow, map, regions, session.store, storeVersion, testModuleId, view.entry, workflow.registry]);
 
   /**
    * The fork's own session (`variantSession.ts`): committing `modelId` is the switch, so the shell writes
@@ -474,6 +588,20 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     />
   );
 
+  /** The resolution bar — rendered only when the resolver has something the frame will not just do. */
+  const resolutionBar =
+    pendingResolution === null ? null : (
+      <ResolutionBar
+        adding={pendingResolution.adding}
+        unresolved={pendingResolution.unresolved}
+        onApply={() => {
+          setSession((current) => ({ ...current, flow: pendingResolution.flow }));
+          setPendingResolution(null);
+        }}
+        onDismiss={() => setPendingResolution(null)}
+      />
+    );
+
   // Nothing on screen while the load is in flight: the flow's seed would render first and read as data loss.
   if (loading) {
     return (
@@ -490,6 +618,7 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
       <div className="flex h-full min-h-0 bg-background">
         <div className="relative flex min-w-0 flex-1 flex-col">
           {bar}
+          {resolutionBar}
 
           <div className="flex min-h-0 flex-1 items-center justify-center p-6">
             <p className="text-sm text-muted-foreground">{t("modelBuilder.shell.noNode")}</p>
@@ -521,6 +650,32 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
         };
 
   // One props object per render: `map` and `overlay` are present only when the module declared that region.
+  // The module's own answer, when it publishes one: the readiness channel, subscribed so a change reaches this
+  // render without the frame having computed anything. A module that publishes nothing simply reads as undefined.
+  useSyncExternalStore(subscribeContinueReady, continueReadyVersion);
+
+  // The frame's continue reads `continueGate` — the module's published readiness first (only the module can know
+  // whether a press would commit something, since the store is empty until the press), then the placement's own
+  // state for a module that has not adopted the channel. A step previewed in test mode is not a placement at all,
+  // so it gets no gate and no button.
+  const sidebarIndex = flow.findIndex((node) => node.id === view.labelId);
+  // An AUTO step has no forward action of its own: the walker runs it on arrival, so a Continue there would be a
+  // button offering to do the frame's own job, reading as though the step were waiting for the user. Only a module
+  // the user drives gets one.
+  const sidebarNode = sidebarIndex < 0 ? undefined : flow[sidebarIndex];
+  const sidebarModule =
+    sidebarNode === undefined ? undefined : workflow.registry[sidebarNode.moduleId];
+  const sidebarGate =
+    sidebarIndex < 0 || (sidebarModule !== undefined && isAutoModule(sidebarModule))
+      ? undefined
+      : continueGate(
+          flow,
+          workflow.registry,
+          session.store,
+          sidebarIndex,
+          continueReadyFor(view.labelId),
+        );
+
   const viewProps = (region: Region): ModuleViewProps => ({
     nodeId: view.labelId,
     region,
@@ -536,12 +691,27 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
       {/* The module column: everything the module's declaration composes, plus the frame's own bars. */}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {bar}
+        {resolutionBar}
 
         <div className="flex min-h-0 flex-1">
-          {/* Bounded box: up to ⅓ of the content area. The module owns what happens inside it. */}
+          {/* Bounded box: up to ⅓ of the content area. The module owns what happens inside the first div; the
+              frame owns the second, the step's forward action, so every step has it in the same place. The module's
+              own content scrolls, since the button takes its height. */}
           {inRegion("sidebar") && (
-            <aside className="w-1/3 min-w-[20rem] shrink-0 overflow-hidden border-r border-border bg-card p-6">
-              <View {...viewProps("sidebar")} />
+            <aside className="flex w-1/3 min-w-[20rem] shrink-0 flex-col overflow-hidden border-r border-border bg-card p-6">
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <View {...viewProps("sidebar")} />
+              </div>
+
+              {sidebarGate !== undefined && (
+                <div className="shrink-0 pt-4">
+                  <ContinueButton
+                    ready={sidebarGate.ready}
+                    onContinue={() => void run()}
+                    {...(sidebarGate.waiting === undefined ? {} : { waiting: sidebarGate.waiting })}
+                  />
+                </div>
+              )}
             </aside>
           )}
 

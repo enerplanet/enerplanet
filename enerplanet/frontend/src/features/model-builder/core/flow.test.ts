@@ -12,11 +12,13 @@ import {
   missingPorts,
   palette,
   placementReport,
+  transcript,
   type Flow,
   type FlowNode,
   type ModuleRegistry,
 } from "./flow";
 import { defineModule } from "./module";
+import { createStore } from "./store";
 import type { PortKey } from "./ports";
 
 // ── port names ──────────────────────────────────────────────────────────────
@@ -44,6 +46,7 @@ const modelStart = defineModule({
     { port: RESOLUTION },
     { port: REGION },
   ],
+  produces: [MODEL_NAME, "fromDate", "toDate", RESOLUTION, REGION],
   affect: {},
   layout: ["sidebar"],
 });
@@ -51,6 +54,7 @@ const modelStart = defineModule({
 const areaDraw = defineModule({
   id: "area-draw",
   params: [{ port: REGION, required: true }, { port: COORDINATES }],
+  produces: [REGION, COORDINATES],
   affect: { region: [COORDINATES] },
   layout: ["map", "sidebar"],
 });
@@ -63,6 +67,7 @@ const gridGeneration = defineModule({
     { port: TRANSFORMERS },
     { port: LINES },
   ],
+  produces: [COORDINATES, BUILDINGS, TRANSFORMERS, LINES],
   affect: { coordinates: [BUILDINGS, TRANSFORMERS, LINES] },
   layout: [],
 });
@@ -74,6 +79,7 @@ const buildingDemand = defineModule({
     { port: WEATHER_SELECTION }, // optional — must never gate placement
     { port: BUILDING_PARAMS },
   ],
+  produces: [BUILDINGS, WEATHER_SELECTION, BUILDING_PARAMS],
   affect: { buildings: [BUILDING_PARAMS] },
   layout: [],
 });
@@ -87,6 +93,7 @@ const modelSave = defineModule({
     { port: BUILDING_PARAMS, required: true },
     { port: SAVE_RESULT },
   ],
+  produces: [MODEL_NAME, COORDINATES, BUILDINGS, BUILDING_PARAMS, SAVE_RESULT],
   affect: {},
   layout: ["sidebar"],
 });
@@ -217,5 +224,53 @@ describe("the builder and the validator are the same predicate", () => {
     const report = placementReport(full, registry, SEEDS);
 
     expect(report.map((entry) => entry.placeable)).toEqual([true, true, true, true, true]);
+  });
+});
+
+// ── the transcript: a re-run walks as a placement and READS as the step it re-runs ──────
+// The log records what a run needs to be replayed, which is not what the step list needs to name it: a re-run's
+// committed node carries its id and module id only. Its name is the placement it re-runs, so the placement it
+// mirrors is what supplies the label — and without that, a re-run of "Run model (Calliope)" reads as the raw
+// module id `run-meme-calliope` in the panel.
+
+describe("transcript", () => {
+  const PLACED: Flow = [
+    { id: "start", moduleId: "model-start", label: "Model start" },
+    { id: "run-calliope", moduleId: "run-meme-calliope", label: "Run model (Calliope)" },
+    { id: "bare", moduleId: "grid-generation", skippable: true },
+  ];
+
+  it("appends a re-run under its own id, borrowing the label of the placement it mirrors", () => {
+    const store = createStore({});
+    store.applyTransaction([], undefined, {
+      node: { id: "1-run-calliope", moduleId: "run-meme-calliope" },
+    });
+
+    const flow = transcript(PLACED, store.log);
+    expect(flow.map((entry) => entry.id)).toEqual(["start", "run-calliope", "bare", "1-run-calliope"]);
+
+    // The appended node is a placement in its own right — a new history entry, as it should be — and it reads as
+    // the step it re-runs.
+    expect(flow[3]).toMatchObject({ label: "Run model (Calliope)" });
+  });
+
+  it("borrows nothing when the placement it mirrors carries nothing to borrow", () => {
+    const store = createStore({});
+    store.applyTransaction([], undefined, { node: { id: "1-bare", moduleId: "grid-generation" } });
+
+    const flow = transcript(PLACED, store.log);
+
+    // `skippable` is the placement's, so it rides along; a label the source does not have stays absent rather
+    // than being invented from the module.
+    expect(flow[3]).toMatchObject({ id: "1-bare", skippable: true });
+    expect(flow[3].label).toBeUndefined();
+  });
+
+  it("leaves the placed flow untouched and appends nothing for a node already present", () => {
+    const store = createStore({});
+    store.applyTransaction([], undefined, { node: { id: "start", moduleId: "model-start" } });
+
+    // A commit stamped with an id the placed flow already holds is that placement's own history, not a copy of it.
+    expect(transcript(PLACED, store.log)).toEqual(PLACED);
   });
 });

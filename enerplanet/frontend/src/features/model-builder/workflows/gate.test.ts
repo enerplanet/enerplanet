@@ -17,7 +17,9 @@ import type { WorkflowDocument, WorkflowNodeDocument } from "./types";
 
 /** A catalogue entry with just the surface the gate reads (a region by default, so it can be a step). */
 function entry(id: string, params: Param[], layout: Module["layout"] = ["sidebar"]): BuilderModule {
-  const module: Module = { id, name: id, params, affect: {}, layout };
+  // `produces` mirrors the surface: these fakes exercise the gate's logic, not module declarations, so
+  // keeping the two equal leaves every expectation in this file reading as it did before.
+  const module: Module = { id, name: id, params, produces: params.map((param) => param.port), affect: {}, layout };
   return { module, Component: () => null };
 }
 
@@ -376,5 +378,45 @@ describe("the rule a move is offered under — it must not add an unmet requirem
   it("allows a move in a document that cannot be flattened — resolution is not a matter of order", () => {
     const broken = doc("flow", [node("x", "undeclared"), node("b", "base")]);
     expect(moveIsAllowed(broken, 1, "up", noLookup, REGISTRY)).toEqual({ ok: true });
+  });
+});
+
+/**
+ * A module that only READS `buildings`: its `produces` is empty, so placing it makes nothing. This is the
+ * distinction `produces` exists for — the old `params`-derived rule counted this fake as producing `buildings`.
+ */
+const READER: BuilderModule = {
+  module: {
+    id: "reader",
+    name: "reader",
+    params: [{ port: "buildings" }],
+    produces: [],
+    affect: {},
+    layout: ["sidebar"],
+  },
+  Component: () => null,
+};
+
+describe("production is read from `produces`, not from a module's declared surface", () => {
+  it("counts nothing for a module that only reads a port", () => {
+    const chain = [node("r", "reader")];
+    expect([...producedPorts(chain, [...CATALOGUE, READER], noLookup)]).toEqual([]);
+  });
+
+  it("still counts what a module that makes ports contributes, beside the reader", () => {
+    const chain = [node("s", "second"), node("r", "reader")];
+    expect([...producedPorts(chain, [...CATALOGUE, READER], noLookup)].sort()).toEqual([
+      "buildings",
+      "coordinates",
+    ]);
+  });
+
+  it("leaves a requirement unmet when only a reader of that port is in the chain", () => {
+    const chain = [node("r", "reader")];
+    const consumer = paletteFor([...CATALOGUE, READER], chain, noLookup).find(
+      (p) => p.module.module.id === "consumer",
+    );
+    expect(consumer?.available).toBe(false);
+    expect(consumer?.missing).toEqual(["buildings"]);
   });
 });

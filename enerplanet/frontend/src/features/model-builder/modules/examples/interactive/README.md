@@ -14,8 +14,10 @@ module.
   to the node they were collected for. `run()` reads each port before writing and commits only what
   differs. This is also how the test drives the module.
 - **`validate()`** requiring a name.
-- **The `map` region** — a floating card over the map naming its own layer (`createLayer` →
-  `clearLayer` → `addFeatures`), committing the ring to the store.
+- **The `map` region** — a floating card over the map, drawing a ring into a module-level draft and
+  committing it to the store. It brings a layer of its own (`{ id: "example-area", above: LAYERS.area }`),
+  names it `interactive`, and puts the ring on it with a pure `draw` — the one redraw call. See
+  `../README.md` for the declaration surface.
 
 ## Change first when copying
 

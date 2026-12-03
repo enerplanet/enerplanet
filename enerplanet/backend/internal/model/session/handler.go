@@ -99,8 +99,16 @@ func (h *Handler) PutModelSession(c *gin.Context) {
 		return
 	}
 
+	// An original's family key is its own id — the same value a family listing derives for one, which is what
+	// makes the two agree without a join. A copy is told its family by the client.
+	familyID := model.ID
+	if req.FamilyID != nil {
+		familyID = *req.FamilyID
+	}
+
 	row := &appModels.ModelSession{
 		ModelID:         model.ID,
+		FamilyID:        &familyID,
 		WorkflowID:      req.WorkflowID,
 		WorkflowVersion: req.WorkflowVersion,
 		Initial:         datatypes.JSON(defaultJSON(req.Initial, `{}`)),
@@ -108,6 +116,7 @@ func (h *Handler) PutModelSession(c *gin.Context) {
 		Log:             datatypes.JSON(defaultJSON(req.Log, `[]`)),
 		Flow:            datatypes.JSON(defaultJSON(req.Flow, `[]`)),
 		Fingerprint:     req.Fingerprint,
+		Lineage:         datatypes.JSON(defaultJSON(req.Lineage, `{"forkedAt": null, "checkpoints": []}`)),
 	}
 
 	if err := h.store.Save(row); err != nil {
@@ -208,6 +217,9 @@ type putRequest struct {
 	Log             json.RawMessage `json:"log"`
 	Flow            json.RawMessage `json:"flow"`
 	Fingerprint     string          `json:"fingerprint" binding:"required"`
+	// FamilyID is the family this session belongs to; absent means an original, whose family is itself.
+	FamilyID *uint           `json:"family_id"`
+	Lineage  json.RawMessage `json:"lineage"`
 }
 
 func (r putRequest) validate() error {
@@ -223,11 +235,20 @@ func (r putRequest) validate() error {
 	if err := requireJSONObject("projection", r.Projection); err != nil {
 		return err
 	}
+	if err := requireJSONObject("lineage", r.Lineage); err != nil {
+		return err
+	}
+	// A family is named by a model id, so zero is not one. Refused rather than silently rewritten to the
+	// caller's own id, which would make a copy claim to be an original.
+	if r.FamilyID != nil && *r.FamilyID == 0 {
+		return errors.New("family_id must be a model id when given")
+	}
 	return nil
 }
 
 type sessionResponse struct {
 	ModelID         uint            `json:"model_id"`
+	FamilyID        *uint           `json:"family_id,omitempty"`
 	WorkflowID      string          `json:"workflow_id"`
 	WorkflowVersion int             `json:"workflow_version"`
 	Initial         json.RawMessage `json:"initial"`
@@ -235,11 +256,13 @@ type sessionResponse struct {
 	Log             json.RawMessage `json:"log"`
 	Flow            json.RawMessage `json:"flow"`
 	Fingerprint     string          `json:"fingerprint"`
+	Lineage         json.RawMessage `json:"lineage"`
 }
 
 func toResponse(row *appModels.ModelSession) sessionResponse {
 	return sessionResponse{
 		ModelID:         row.ModelID,
+		FamilyID:        row.FamilyID,
 		WorkflowID:      row.WorkflowID,
 		WorkflowVersion: row.WorkflowVersion,
 		Initial:         json.RawMessage(row.Initial),
@@ -247,6 +270,7 @@ func toResponse(row *appModels.ModelSession) sessionResponse {
 		Log:             json.RawMessage(row.Log),
 		Flow:            json.RawMessage(row.Flow),
 		Fingerprint:     row.Fingerprint,
+		Lineage:         json.RawMessage(row.Lineage),
 	}
 }
 

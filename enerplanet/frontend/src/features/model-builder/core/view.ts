@@ -65,6 +65,14 @@ export interface MapService {
   /** Let the user create a polygon (rings of `[lon, lat]`), and return it. */
   requestPolygon(): Promise<MapFeature>;
 
+  /**
+   * Let go of an armed capture. Whoever asked for the geometry is the only one who can know it is no longer
+   * wanted — and without this a capture OUTLIVES the step that armed it: the canvas belongs to the frame and
+   * stays mounted, so the next click on any later step places a polygon corner instead of doing what that step
+   * wanted (it reads as "clicking a building starts drawing a polygon"). The pending request rejects as cancelled.
+   */
+  cancelCapture(): void;
+
   // ── Reacting to the user.
 
   /**

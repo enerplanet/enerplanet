@@ -95,6 +95,12 @@ export interface WorkflowDocument {
    * and never offered as a flow of its own. Optional; absent means a normal flow.
    */
   isSubflow?: boolean;
+  /**
+   * Marks the document as the **end block**: the tail a resolved model always runs
+   * (`model-save → run-calliope → run-pypsa → result`). At most one; the builder appends it once
+   * invalidation resolves. Optional; absent means a normal flow.
+   */
+  isEnd?: boolean;
   /** The seed file the definition names; preserved across an edit, absent for a workflow authored here. */
   seed?: string;
   nodes: WorkflowNodeDocument[];
@@ -117,4 +123,5 @@ export interface WorkflowSummary {
   definition: WorkflowDocument;
   is_default: boolean;
   is_subflow?: boolean;
+  is_end?: boolean;
 }

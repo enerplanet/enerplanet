@@ -6,13 +6,15 @@
 import { describe, it, expect } from "vitest";
 import { defineModule, type PortKey } from "@model-builder/core";
 import { position, nodeStates } from "../core/position";
+import { createEngine } from "../core/engine";
+import { transcript } from "../core/flow";
 import { createStore, type Store } from "../core/store";
 import { createInvalidator } from "../core/invalidate";
 import { portPath, type DiffOp } from "../core/diff";
 import type { Flow, ModuleRegistry } from "../core/flow";
 import { barState } from "./barState";
 import { stepsState } from "./stepsState";
-import { saveSession } from "./actions";
+import { runPlacementOf, saveSession } from "./actions";
 import { toWorkflow, type Workflow } from "./workflow";
 import example from "./fixtures";
 import type { BuilderModule } from "./contract";
@@ -149,6 +151,8 @@ describe("a view writes nothing; a change invalidates by influence", () => {
           ...(reads === undefined ? [] : [{ port: reads, required: true }]),
           { port: writes },
         ],
+        // It writes `writes`; `reads` is only an input, so it is not part of what this module makes.
+        produces: [writes],
         affect: reads === undefined ? {} : { [reads]: [writes] },
         layout: [],
         run: () => undefined,
@@ -447,5 +451,109 @@ describe("the bar's save", () => {
     expect(recorded.creates).toHaveLength(0);
     expect(recorded.updates).toHaveLength(0);
     expect(recorded.sessions).toHaveLength(0);
+  });
+});
+
+/**
+ * Running a placement: fill it the first time, append a successor every time after.
+ *
+ * These pin the thing the frame got wrong. A re-run has to land as a NEW entry in the list, not as a second
+ * commit under an id history already knows — and once it lands, the step it came from has to settle, or the
+ * frontier stays resting where the work was missed and the list reads as if it jumped backwards.
+ */
+describe("a run fills its placement, then appends", () => {
+  const BUILDINGS: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+  const grid = defineModule({
+    id: "grid",
+    params: [{ port: "buildings" }],
+    produces: ["buildings"],
+    affect: {},
+    layout: [],
+    run: (ctx) => {
+      // Read before writing: a re-run finds a value there, and the anti-clobber rule needs it read.
+      ctx.read("buildings");
+      ctx.commit({ buildings: BUILDINGS });
+    },
+    validate: () => [],
+  });
+
+  const save = defineModule({
+    id: "save",
+    params: [{ port: "buildings", required: true }, { port: "modelId" }],
+    produces: ["modelId"],
+    affect: { buildings: ["modelId"] },
+    layout: [],
+    run: (ctx) => {
+      ctx.read("modelId");
+      ctx.commit({ modelId: 1 });
+    },
+    validate: () => [],
+  });
+
+  const RUN_REGISTRY: ModuleRegistry = { grid, save };
+
+  /** A placed flow, ids and all — what a session carries from one sitting to the next. */
+  const PLACED: Flow = [
+    { id: "grid", moduleId: "grid" },
+    { id: "save", moduleId: "save" },
+  ];
+
+  const GRID_NODE = PLACED[0];
+
+  function placedSession(): { store: Store; engine: ReturnType<typeof createEngine> } {
+    const store = createStore({});
+    return { store, engine: createEngine(store) };
+  }
+
+  /** Run a placement through the frame's own entry point. */
+  function run(store: Store, engine: ReturnType<typeof createEngine>): Promise<string | undefined> {
+    return runPlacementOf({
+      placed: PLACED,
+      registry: RUN_REGISTRY,
+      store,
+      engine,
+      placement: GRID_NODE,
+    });
+  }
+
+  it("seals under the placement's own id when it has no commit yet", async () => {
+    const { store, engine } = placedSession();
+
+    const sealed = await run(store, engine);
+
+    expect(sealed).toBe("grid");
+    expect(store.log.map((commit) => commit.node?.id)).toEqual(["grid"]);
+  });
+
+  it("keeps the placement's own id while its work is still in place, so the list does not grow", async () => {
+    const { store, engine } = placedSession();
+    await run(store, engine);
+
+    const again = await run(store, engine);
+
+    // Nothing was pruned between the runs, so this is the SAME step running again under its own id: one step in
+    // the list rather than a second, already-done copy of it.
+    expect(again).toBe("grid");
+    expect(store.log.map((commit) => commit.node?.id)).toEqual(["grid", "grid"]);
+    expect(transcript(PLACED, store.log).map((node) => node.id)).toEqual(["grid", "save"]);
+  });
+
+  it("settles the step a re-run came from, so the frontier moves on rather than back", async () => {
+    const { store, engine } = placedSession();
+    await run(store, engine);
+
+    // The shape of an invalidation: the output goes, so the placement that wrote it owes it again.
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: store.data.buildings }]);
+    expect(nodeStates(transcript(PLACED, store.log), RUN_REGISTRY, store).grid).toBe("stale");
+    expect(position(transcript(PLACED, store.log), RUN_REGISTRY, store).nodeId).toBe("grid");
+
+    await run(store, engine);
+
+    const grown = transcript(PLACED, store.log);
+    expect(grown.map((node) => node.id)).toEqual(["grid", "save", "2-grid"]);
+    // The original is done again — its port is back — so the frontier moves on rather than resting on it.
+    expect(nodeStates(grown, RUN_REGISTRY, store).grid).toBe("done");
+    expect(position(grown, RUN_REGISTRY, store).nodeId).toBe("save");
   });
 });

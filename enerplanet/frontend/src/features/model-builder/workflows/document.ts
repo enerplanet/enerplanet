@@ -19,13 +19,17 @@ export function slugify(label: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** A new document from a label (`version` 1); `isSubflow` authors a fragment. */
-export function newDocument(label: string, isSubflow = false): WorkflowDocument {
+/** The three kinds a document can be: a flow of its own, a fragment spliced in, or the end block. */
+export type DocumentKind = "flow" | "subflow" | "end";
+
+/** A new document from a label (`version` 1); `kind` marks a fragment or the end block. */
+export function newDocument(label: string, kind: DocumentKind = "flow"): WorkflowDocument {
   return {
     id: slugify(label),
     version: 1,
     label,
-    ...(isSubflow ? { isSubflow: true } : {}),
+    ...(kind === "subflow" ? { isSubflow: true } : {}),
+    ...(kind === "end" ? { isEnd: true } : {}),
     nodes: [],
   };
 }
@@ -39,7 +43,7 @@ export function documentWithNodes(
 }
 
 /** The order a document is written in — for people and for diffs. */
-const DOCUMENT_KEY_ORDER = ["id", "version", "label", "description", "isSubflow", "seed", "nodes", "recommended"] as const;
+const DOCUMENT_KEY_ORDER = ["id", "version", "label", "description", "isSubflow", "isEnd", "seed", "nodes", "recommended"] as const;
 
 /** The same, per node, for a module node. A node carries no execution flags — `auto` is the module's (`Module.auto`). */
 const NODE_KEY_ORDER = ["id", "moduleId", "label"] as const;

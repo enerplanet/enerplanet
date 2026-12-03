@@ -21,9 +21,11 @@ const square: GeoJSON.Polygon = {
 function fakeRenderer(): MapRenderer & {
   syncs: () => number;
   fits: Extent[];
+  cancels: () => number;
   onCapture: (kind: "point" | "polygon", result: Promise<MapFeature>) => void;
 } {
   let syncs = 0;
+  let cancels = 0;
   const fits: Extent[] = [];
   let capture: (kind: "point" | "polygon") => Promise<MapFeature> = () =>
     Promise.reject(new Error("no capture scripted"));
@@ -36,13 +38,35 @@ function fakeRenderer(): MapRenderer & {
       fits.push(extent);
     },
     capture: (kind) => capture(kind),
+    cancelCapture: () => {
+      cancels += 1;
+    },
     syncs: () => syncs,
+    cancels: () => cancels,
     fits,
     onCapture: (kind, result) => {
       capture = (asked) => (asked === kind ? result : Promise.reject(new Error("wrong kind")));
     },
   };
 }
+
+describe("letting go of an armed capture", () => {
+  it("reaches the canvas, which is the only thing that can disarm it", () => {
+    const runtime = createHostRuntime();
+    const canvas = fakeRenderer();
+    runtime.attach(canvas);
+
+    runtime.service.cancelCapture();
+
+    expect(canvas.cancels()).toBe(1);
+  });
+
+  it("is a no-op before any canvas exists — there is nothing armed to let go of", () => {
+    const runtime = createHostRuntime();
+
+    expect(() => runtime.service.cancelCapture()).not.toThrow();
+  });
+});
 
 describe("the service before any canvas exists", () => {
   it("is real: layers can be made and read", () => {

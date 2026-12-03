@@ -38,6 +38,9 @@ type Workflow struct {
 	// IsSubflow marks the document as a fragment inserted into another flow; the definition declares it,
 	// so it is derived, never input, and such a row is never offered as a flow of its own.
 	IsSubflow bool `gorm:"not null;default:false;column:is_subflow" json:"is_subflow"`
+	// IsEnd marks the document as the end block: the tail a resolved model always runs. The definition
+	// declares it, so it is derived, never input. At most one row, enforced by a partial unique index.
+	IsEnd bool `gorm:"not null;default:false;column:is_end" json:"is_end"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

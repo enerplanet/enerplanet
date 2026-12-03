@@ -22,6 +22,11 @@
       "label": "Adjust the variant"
     },
     {
+      "id": "model-save-variant",
+      "moduleId": "model-save",
+      "label": "Save the variant"
+    },
+    {
       "id": "run-calliope-variant",
       "moduleId": "run-meme-calliope",
       "label": "Run the variant (Calliope)"

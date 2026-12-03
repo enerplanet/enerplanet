@@ -38,12 +38,25 @@ export function transcript(placed: Flow, log: readonly Transaction[]): Flow {
   const seen = new Set(placed.map((node) => node.id));
   const appended: FlowNode[] = [];
 
+  // A re-run's committed node carries only its id and module id — enough to walk, not enough to READ. Its name is
+  // the placement it re-runs, so the placement it mirrors supplies what the log does not: the label the step list
+  // shows, and whether the step is skippable. Without this the appended node falls back to its raw module id and
+  // a re-run of "Run model (Calliope)" reads as `run-meme-calliope`.
+  const named = new Map(placed.map((node) => [nodeName(node), node]));
+
   for (const commit of log) {
     const node = commit.node;
     if (node === undefined) continue;
     if (seen.has(node.id)) continue;
     seen.add(node.id);
-    appended.push({ id: node.id, moduleId: node.moduleId });
+
+    const source = named.get(nodeName(node));
+    appended.push({
+      id: node.id,
+      moduleId: node.moduleId,
+      ...(source?.label === undefined ? {} : { label: source.label }),
+      ...(source?.skippable === undefined ? {} : { skippable: source.skippable }),
+    });
   }
 
   return [...placed, ...appended];
@@ -69,12 +82,12 @@ export function missingPorts(module: Module, available: ReadonlySet<PortKey>): P
 }
 
 /** The one predicate: placeable iff nothing required is missing. */
-export function isPlaceable(module: Module, available: ReadonlySet<PortKey>): boolean {
+function isPlaceable(module: Module, available: ReadonlySet<PortKey>): boolean {
   return missingPorts(module, available).length === 0;
 }
 
 /** What a placed node contributes to the available-set — its whole declared surface. */
-export function contributedPorts(module: Module): PortKey[] {
+function contributedPorts(module: Module): PortKey[] {
   return module.params.map((param) => param.port);
 }
 
@@ -141,16 +154,4 @@ export function palette(available: ReadonlySet<PortKey>, registry: ModuleRegistr
   return Object.keys(registry)
     .map((id) => registry[id])
     .filter((module) => module !== undefined && isPlaceable(module, available));
-}
-
-/** Modules that cannot be placed, each with the reason. */
-export function lockedModules(
-  available: ReadonlySet<PortKey>,
-  registry: ModuleRegistry,
-): Array<{ module: Module; missing: PortKey[] }> {
-  return Object.keys(registry)
-    .map((id) => registry[id])
-    .filter((module): module is Module => module !== undefined)
-    .map((module) => ({ module, missing: missingPorts(module, available) }))
-    .filter((entry) => entry.missing.length > 0);
 }

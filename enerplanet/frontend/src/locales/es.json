@@ -3012,12 +3012,6 @@
     "grid-generation": {
       "title": "La red sintética",
       "description": "Genera edificios, transformadores y cables a partir del área dibujada.",
-      "generate": "Generar red",
-      "regenerate": "Regenerar red",
-      "generating": "Generando…",
-      "lossConfirm": "Reemplazar de todos modos",
-      "loss": "Volver a generar reemplaza esta red y descarta el trabajo de demanda y tecnologías construido sobre ella.",
-      "failed": "No se pudo generar la red: {{reason}}",
       "bottom": {
         "none": "Aún no hay red.",
         "buildings": "edificios",
@@ -3028,7 +3022,8 @@
       "map": {
         "title": "La red",
         "empty": "Genere una red para verla aquí."
-      }
+      },
+      "autoHint": "Este paso se ejecuta solo en cuanto exista el área."
     },
     "map-provider": {
       "start": "Inicio",
@@ -3043,11 +3038,10 @@
       "title": "Configurador de edificios",
       "configured": "{{configured}} de {{total}} edificios configurados",
       "hint": "Haz clic en un edificio del mapa para configurarlo en detalle.",
-      "continue": "Continuar",
       "edited": "{{count}} edificio(s) editado(s), aún sin confirmar"
     },
     "area-draw": {
-      "drawAnother": "Dibujar otra área",
+      "drawing": "Dibujando…",
       "drawnCount": "Dibujados: {{count}}",
       "mapMissing": "El mapa aún no está listo; vuelva a intentarlo en un momento.",
       "ringTooSmall": "Ese polígono no tenía área, así que no se añadió nada.",
@@ -3055,24 +3049,19 @@
       "description": "Dibuje el área donde se construye el modelo. Uno o varios polígonos: todo lo demás se genera dentro de ellos.",
       "mapTitle": "Área",
       "mapHint": "Dibuje el área en el mapa. Clic para colocar vértices; clic en el marcador de inicio para cerrarla, o clic derecho. Escape cancela.",
-      "draw": "Dibujar área",
-      "drawing": "Dibujando…",
+      "availabilityHint": "Las zonas sombreadas tienen datos 3D disponibles.",
       "unapplied": "Esta área aún no se ha aplicado.",
       "applied": "El área está aplicada.",
       "polygons": "Polígonos dibujados",
       "nothing": "Todavía no hay ningún polígono.",
       "polygon": "{{index}}.",
-      "points": "{{count}} puntos",
       "area": "{{area}} km²",
       "total": "Área total",
-      "apply": "Aplicar área",
       "confirmApply": "Aplicar de todos modos",
       "confirmBody": "Aplicar esta área elimina la red existente ({{count}} edificios) y todo lo construido sobre ella.",
       "confirmCancel": "Mantener el área actual",
-      "undo": "Deshacer último",
-      "clear": "Borrar todo",
-      "discard": "Descartar cambios",
-      "rulesHint": "La red, la demanda y las tecnologías se generan dentro de esta área. Cambiarla elimina lo construido sobre la anterior."
+      "rulesHint": "La red, la demanda y las tecnologías se generan dentro de esta área. Cambiarla elimina lo construido sobre la anterior.",
+      "remove": "Eliminar esta área"
     },
     "model-start": {
       "title": "Inicio del modelo",
@@ -3081,6 +3070,7 @@
       "period": {
         "label": "Periodo",
         "none": "Aún no se ha elegido un periodo.",
+        "test": "Prueba (2 días)",
         "q1": "T1",
         "q2": "T2",
         "q3": "T3",
@@ -3090,7 +3080,7 @@
       "regionNone": "elegir una región",
       "regionsLoading": "Cargando regiones…",
       "regionsUnavailable": "Las regiones no están disponibles ahora mismo.",
-      "apply": "Aplicar",
+      "region3d": "Datos urbanos 3D",
       "rulesHint": "Este es el nodo de entrada: no requiere nada, y todo lo posterior lee lo que él siembra."
     },
     "save": {
@@ -3169,8 +3159,6 @@
       "title": "Guardar modelo",
       "description": "Guarda el modelo y la sesión, para poder cargarlo de nuevo.",
       "ready": "Todo lo que el modelo necesita está aquí.",
-      "saving": "Guardando…",
-      "save": "Guardar modelo",
       "saved": "Guardado.",
       "conversion": "model.json",
       "required": "obligatorio",
@@ -3178,7 +3166,8 @@
       "bottom": {
         "ready": "listo para guardar",
         "missing": "faltan {{count}}"
-      }
+      },
+      "unsaved": "Aún sin guardar"
     },
     "weather": {
       "title": "Meteorología",
@@ -3190,7 +3179,6 @@
         "p90": "Alto (p90)"
       },
       "scenarioHint": "Un año de escenario no tiene año natural propio; el periodo del modelo fija las fechas.",
-      "continue": "Continuar",
       "archiveLabel": "Archivo",
       "noFetchHint": "Aquí no se obtienen datos meteorológicos: la configuración referencia un conjunto y el backend recupera la serie al ejecutar."
     },
@@ -3219,7 +3207,6 @@
       "assignAll": "Asignar a todos",
       "loading": "Cargando el catálogo…",
       "unavailable": "El catálogo no responde; no se pueden asignar tecnologías.",
-      "continue": "Continuar",
       "noSelectionHint": "Se aplica una tecnología por tipo a todos los edificios. La selección por edificio aún no está disponible."
     },
     "workflows": {
@@ -3227,6 +3214,7 @@
       "subtitle": "Redacta los flujos que ejecuta el Model Builder",
       "new": "Nuevo flujo",
       "newSubflow": "Nuevo subflujo",
+      "newEnd": "Nuevo flujo final",
       "buildYourOwn": "Crea tu propio módulo",
       "loading": "Cargando flujos...",
       "loadError": "No se pudieron cargar los flujos: {{reason}}",
@@ -3247,7 +3235,8 @@
         "id": "id: {{id}}",
         "create": "Crear",
         "cancel": "Cancelar",
-        "subflowNote": "Un subflujo es un fragmento: se inserta en otro flujo de trabajo y se valida donde se inserta, no por sí solo."
+        "subflowNote": "Un subflujo es un fragmento: se inserta en otro flujo de trabajo y se valida donde se inserta, no por sí solo.",
+        "endNote": "El flujo final es el tramo que ejecuta todo modelo resuelto (guardar → ejecutar → ejecutar → resultado). El builder lo añade una vez resuelta la invalidación."
       },
       "editor": {
         "addNode": "Añadir nodo",
@@ -3337,7 +3326,6 @@
       "locations": "Ubicaciones de resultados",
       "carriers": "Portadores",
       "link": "Abrir la página completa de resultados",
-      "continue": "Continuar",
       "bottom": {
         "loading": "cargando…",
         "noGateway": "sin pasarela de resultados",
@@ -3349,7 +3337,6 @@
       "title": "Variante del modelo",
       "description": "Crea una copia familiar de este modelo. La variante se convierte en un modelo guardado propio, versionado dentro de la familia.",
       "create": "Crear variante",
-      "continue": "Continuar",
       "switchedTo": "Esta página ahora muestra la variante.",
       "titleLabel": "Título",
       "idLabel": "ID de la variante",
@@ -3357,7 +3344,9 @@
       "bottom": {
         "notSet": "aún sin variante",
         "ready": "variante {{id}}"
-      }
+      },
+      "nameLabel": "Nombre de la variante",
+      "waiting": "Crea la variante para continuar."
     },
     "compare-variant": {
       "title": "Comparar variante",
@@ -3373,7 +3362,6 @@
       "noGateway": "Sin pasarela de comparación: un host instala una con setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Aún no ejecutado.",
       "link": "Abrir la página de comparación completa",
-      "continue": "Continuar",
       "bottom": {
         "loading": "cargando…",
         "noGateway": "sin pasarela de comparación",
@@ -3385,6 +3373,16 @@
     },
     "recommended": {
       "title": "Próximos pasos sugeridos"
+    },
+    "resolution": {
+      "blocked": "Nada disponible puede aportar {{ports}}, así que el flujo no puede terminar aquí.",
+      "adding": "El flujo no puede terminar hasta que se ejecuten:",
+      "apply": "Añadirlos",
+      "dismiss": "Ahora no"
+    },
+    "frame": {
+      "continue": "Continuar",
+      "waiting": "Espera los pasos anteriores."
     }
   }
 }

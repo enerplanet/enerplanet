@@ -106,6 +106,7 @@ func (h *Handler) CreateWorkflow(c *gin.Context) {
 		Label:       fields.Label,
 		Description: fields.Description,
 		IsSubflow:   fields.IsSubflow,
+		IsEnd:       fields.IsEnd,
 		Definition:  datatypes.JSON(raw),
 	}
 
@@ -145,6 +146,7 @@ func (h *Handler) UpdateWorkflow(c *gin.Context) {
 		Label:       fields.Label,
 		Description: fields.Description,
 		IsSubflow:   fields.IsSubflow,
+		IsEnd:       fields.IsEnd,
 		Definition:  datatypes.JSON(raw),
 	})
 	if err != nil {
@@ -211,6 +213,7 @@ type documentFields struct {
 	Label       string
 	Description string
 	IsSubflow   bool
+	IsEnd       bool
 }
 
 // validateDocument checks the document's SHAPE only — the module catalogue that would give its
@@ -245,8 +248,8 @@ func validateDocument(raw []byte) (documentFields, error) {
 		return documentFields{}, err
 	}
 
-	// description and isSubflow are optional: a document may omit them, but when present a wrong type
-	// is a rejection, the same rigour label and version get.
+	// description, isSubflow and isEnd are optional: a document may omit them, but when present a wrong
+	// type is a rejection, the same rigour label and version get.
 	description, err := optionalString("description", object["description"])
 	if err != nil {
 		return documentFields{}, err
@@ -255,12 +258,16 @@ func validateDocument(raw []byte) (documentFields, error) {
 	if err != nil {
 		return documentFields{}, err
 	}
+	isEnd, err := optionalBool("isEnd", object["isEnd"])
+	if err != nil {
+		return documentFields{}, err
+	}
 
 	if err := requireNodes(object["nodes"]); err != nil {
 		return documentFields{}, err
 	}
 
-	return documentFields{ID: id, Version: version, Label: label, Description: description, IsSubflow: isSubflow}, nil
+	return documentFields{ID: id, Version: version, Label: label, Description: description, IsSubflow: isSubflow, IsEnd: isEnd}, nil
 }
 
 // requireNodes checks that nodes is an array of objects, each carrying a non-empty string id and exactly
@@ -389,6 +396,7 @@ type workflowResponse struct {
 	Description string          `json:"description"`
 	IsDefault   bool            `json:"is_default"`
 	IsSubflow   bool            `json:"is_subflow"`
+	IsEnd       bool            `json:"is_end"`
 	Definition  json.RawMessage `json:"definition"`
 	CreatedAt   string          `json:"created_at"`
 	UpdatedAt   string          `json:"updated_at"`
@@ -407,6 +415,7 @@ func toResponse(row *appModels.Workflow) workflowResponse {
 		Description: row.Description,
 		IsDefault:   row.IsDefault,
 		IsSubflow:   row.IsSubflow,
+		IsEnd:       row.IsEnd,
 		Definition:  json.RawMessage(row.Definition),
 		CreatedAt:   row.CreatedAt.Format(timeLayout),
 		UpdatedAt:   row.UpdatedAt.Format(timeLayout),

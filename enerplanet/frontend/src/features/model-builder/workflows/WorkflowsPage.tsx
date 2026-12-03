@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@spatialhub/i18n";
-import { Copy, ExternalLink, Layers, Pencil, Plus, Trash2, Workflow as WorkflowIcon } from "lucide-react";
+import { Copy, ExternalLink, Flag, Layers, Pencil, Plus, Trash2, Workflow as WorkflowIcon } from "lucide-react";
 import { MODULES } from "../shell/moduleRegistry";
 import { copyPayload, newDocument, slugify } from "./document";
 import { workflowService } from "./service";
@@ -24,8 +24,8 @@ interface Editing {
   persisted: boolean;
 }
 
-/** Which kind the New form authors: an ordinary flow, or a fragment spliced into another (`isSubflow`). */
-type NewKind = "flow" | "subflow";
+/** Which kind the New form authors: an ordinary flow, a fragment spliced into another, or the end block. */
+type NewKind = "flow" | "subflow" | "end";
 
 function reasonOf(thrown: unknown): string {
   return thrown instanceof Error ? thrown.message : String(thrown);
@@ -84,7 +84,7 @@ const WorkflowsPage: React.FC = () => {
     if (label.length === 0) return;
     setSaveError(null);
     setDirty(true);
-    setEditing({ document: newDocument(label, newKind === "subflow"), persisted: false });
+    setEditing({ document: newDocument(label, newKind), persisted: false });
     setShowNewForm(false);
     setNewLabel("");
   };
@@ -211,6 +211,15 @@ const WorkflowsPage: React.FC = () => {
             {t("modelBuilder.workflows.newSubflow", "New subflow")}
           </button>
 
+          <button
+            type="button"
+            onClick={() => startNew("end")}
+            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+          >
+            <Flag className="h-4 w-4" />
+            {t("modelBuilder.workflows.newEnd", "New end flow")}
+          </button>
+
           <a
             href={EXAMPLE_MODULES_URL}
             target="_blank"
@@ -237,6 +246,14 @@ const WorkflowsPage: React.FC = () => {
               {t(
                 "modelBuilder.workflows.newForm.subflowNote",
                 "A subflow is a fragment: it is spliced into another workflow and validated where it is inserted, not on its own.",
+              )}
+            </p>
+          )}
+          {newKind === "end" && (
+            <p className="w-full text-xs text-muted-foreground">
+              {t(
+                "modelBuilder.workflows.newForm.endNote",
+                "The end flow is the tail every resolved model runs (save → run → run → result). The builder appends it once invalidation resolves.",
               )}
             </p>
           )}

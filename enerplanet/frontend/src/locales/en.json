@@ -3012,12 +3012,6 @@
     "grid-generation": {
       "title": "The synthetic grid",
       "description": "Generate buildings, transformers and cables from the drawn area.",
-      "generate": "Generate grid",
-      "regenerate": "Regenerate grid",
-      "generating": "Generating…",
-      "lossConfirm": "Replace it anyway",
-      "loss": "Generating again replaces this grid and discards the demand and technology work built on it.",
-      "failed": "The grid could not be generated: {{reason}}",
       "bottom": {
         "none": "No grid yet.",
         "buildings": "buildings",
@@ -3028,7 +3022,8 @@
       "map": {
         "title": "The grid",
         "empty": "Generate a grid to see it here."
-      }
+      },
+      "autoHint": "This step runs by itself as soon as the area is there."
     },
     "map-provider": {
       "start": "Start",
@@ -3043,11 +3038,10 @@
       "title": "Building configurator",
       "configured": "{{configured}} of {{total}} buildings configured",
       "hint": "Click a building on the map to configure it in detail.",
-      "continue": "Continue",
       "edited": "{{count}} building(s) edited, not yet committed"
     },
     "area-draw": {
-      "drawAnother": "Draw another area",
+      "drawing": "Drawing…",
       "drawnCount": "Drawn: {{count}}",
       "mapMissing": "The map is not ready yet — try again in a moment.",
       "ringTooSmall": "That polygon had no area, so nothing was added.",
@@ -3055,24 +3049,19 @@
       "description": "Draw the area the model is built in. One or more polygons — everything else is generated inside them.",
       "mapTitle": "Area",
       "mapHint": "Draw the area on the map. Click to place corners; click the start marker to close it, or right-click. Escape cancels.",
-      "draw": "Draw area",
-      "drawing": "Drawing…",
+      "availabilityHint": "Shaded areas have 3D data available.",
       "unapplied": "This area is not applied yet.",
       "applied": "The area is applied.",
       "polygons": "Drawn polygons",
       "nothing": "No polygon drawn yet.",
       "polygon": "{{index}}.",
-      "points": "{{count}} points",
       "area": "{{area}} km²",
       "total": "Total area",
-      "apply": "Apply area",
       "confirmApply": "Apply anyway",
       "confirmBody": "Applying this area removes the existing grid ({{count}} buildings) and everything built on it.",
       "confirmCancel": "Keep the current area",
-      "undo": "Undo last",
-      "clear": "Clear all",
-      "discard": "Discard changes",
-      "rulesHint": "The grid, the demand and the technologies are generated inside this area. Changing it removes what is built on the old one."
+      "rulesHint": "The grid, the demand and the technologies are generated inside this area. Changing it removes what is built on the old one.",
+      "remove": "Remove this area"
     },
     "model-start": {
       "title": "Model start",
@@ -3081,6 +3070,7 @@
       "period": {
         "label": "Period",
         "none": "No period chosen yet.",
+        "test": "Test (2 days)",
         "q1": "Q1",
         "q2": "Q2",
         "q3": "Q3",
@@ -3090,7 +3080,7 @@
       "regionNone": "choose a region",
       "regionsLoading": "Loading regions…",
       "regionsUnavailable": "Regions are unavailable right now.",
-      "apply": "Apply",
+      "region3d": "3D city data",
       "rulesHint": "This is the entry node: it requires nothing, and everything downstream reads what it seeds."
     },
     "save": {
@@ -3169,8 +3159,6 @@
       "title": "Save model",
       "description": "Saves the model and records the session, so it can be loaded again.",
       "ready": "Everything the model needs is here.",
-      "saving": "Saving…",
-      "save": "Save model",
       "saved": "Saved.",
       "conversion": "model.json",
       "required": "required",
@@ -3178,7 +3166,8 @@
       "bottom": {
         "ready": "ready to save",
         "missing": "{{count}} missing"
-      }
+      },
+      "unsaved": "Not saved yet"
     },
     "weather": {
       "title": "Weather",
@@ -3190,7 +3179,6 @@
         "p90": "High (p90)"
       },
       "scenarioHint": "A scenario year has no calendar year of its own; the model's period sets the dates.",
-      "continue": "Continue",
       "archiveLabel": "Archive",
       "noFetchHint": "No weather data is fetched here — the config references a dataset and the backend retrieves the series when the model runs."
     },
@@ -3219,7 +3207,6 @@
       "assignAll": "Assign to all",
       "loading": "Loading the catalogue…",
       "unavailable": "The catalogue is not reachable; no technologies can be assigned.",
-      "continue": "Continue",
       "noSelectionHint": "One technology per type is applied to every building. Per-building selection is not available yet."
     },
     "workflows": {
@@ -3227,6 +3214,7 @@
       "subtitle": "Author the flows the Model Builder runs",
       "new": "New workflow",
       "newSubflow": "New subflow",
+      "newEnd": "New end flow",
       "buildYourOwn": "Build your own module",
       "loading": "Loading workflows...",
       "loadError": "The workflows could not be loaded: {{reason}}",
@@ -3247,7 +3235,8 @@
         "id": "id: {{id}}",
         "create": "Create",
         "cancel": "Cancel",
-        "subflowNote": "A subflow is a fragment: it is spliced into another workflow and validated where it is inserted, not on its own."
+        "subflowNote": "A subflow is a fragment: it is spliced into another workflow and validated where it is inserted, not on its own.",
+        "endNote": "The end flow is the tail every resolved model runs (save → run → run → result). The builder appends it once invalidation resolves."
       },
       "editor": {
         "addNode": "Add node",
@@ -3337,7 +3326,6 @@
       "locations": "Result locations",
       "carriers": "Carriers",
       "link": "Open the full results page",
-      "continue": "Continue",
       "bottom": {
         "loading": "loading…",
         "noGateway": "no results gateway",
@@ -3349,7 +3337,6 @@
       "title": "Model variant",
       "description": "Make a family copy of this model. The variant becomes its own saved model, versioned within the family.",
       "create": "Create variant",
-      "continue": "Continue",
       "switchedTo": "This page is now on the variant.",
       "titleLabel": "Title",
       "idLabel": "Variant id",
@@ -3357,7 +3344,9 @@
       "bottom": {
         "notSet": "no variant yet",
         "ready": "variant {{id}}"
-      }
+      },
+      "nameLabel": "Variant name",
+      "waiting": "Create the variant to continue."
     },
     "compare-variant": {
       "title": "Compare variant",
@@ -3373,7 +3362,6 @@
       "noGateway": "No comparison gateway: a host installs one with setCompareVariantGateway() (shell/compareVariantGateway.ts).",
       "notRun": "Not run yet.",
       "link": "Open the full comparison page",
-      "continue": "Continue",
       "bottom": {
         "loading": "loading…",
         "noGateway": "no comparison gateway",
@@ -3385,6 +3373,16 @@
     },
     "recommended": {
       "title": "Suggested next steps"
+    },
+    "resolution": {
+      "blocked": "Nothing available can provide {{ports}}, so the flow cannot finish here.",
+      "adding": "The flow cannot finish until these run:",
+      "apply": "Add them",
+      "dismiss": "Not now"
+    },
+    "frame": {
+      "continue": "Continue",
+      "waiting": "Waiting for the previous steps."
     }
   }
 }

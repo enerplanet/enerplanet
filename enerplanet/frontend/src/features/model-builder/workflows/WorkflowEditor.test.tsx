@@ -17,7 +17,7 @@ import { WorkflowEditor } from "./WorkflowEditor";
 import type { WorkflowDocument } from "./types";
 
 function entry(id: string, name: string, params: Param[], layout: Module["layout"] = ["sidebar"]): BuilderModule {
-  const module: Module = { id, name, params, affect: {}, layout };
+  const module: Module = { id, name, params, produces: params.map((p) => p.port), affect: {}, layout };
   return { module, Component: () => null };
 }
 

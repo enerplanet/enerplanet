@@ -14,6 +14,7 @@ const module = defineModule({
 
   // It writes nothing: the map is a transient interaction service this module provides, not store state.
   params: [],
+  produces: [],
   affect: {},
 
   // Headless. A provider declares no region; the frame mounts the canvas from `createMapHost`.

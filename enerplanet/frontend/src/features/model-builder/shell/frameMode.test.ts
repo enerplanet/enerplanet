@@ -18,6 +18,7 @@ const UNPLACED: BuilderModule = {
   module: defineModule({
     id: "unplaced",
     params: [{ port: "resolution", required: true }],
+    produces: ["resolution"],
     affect: {},
     layout: [],
     run: () => undefined,
@@ -32,6 +33,7 @@ const AUTO: BuilderModule = {
   module: defineModule({
     id: "auto-node",
     params: [{ port: "buildings", required: true }],
+    produces: ["buildings"],
     affect: {},
     layout: [],
     auto: true,

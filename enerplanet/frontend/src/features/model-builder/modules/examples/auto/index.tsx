@@ -46,6 +46,7 @@ const module = defineModule({
 
   // The whole store surface, and exactly what `run()` touches. `coordinates` is required; `advancedParams` is where the summary goes.
   params: [{ port: "coordinates", required: true }, { port: "advancedParams" }],
+  produces: ["advancedParams"],
 
   // A different drawn area invalidates the summary. `affect.advancedParams` is absent: the module reads it only to merge.
   affect: { coordinates: ["advancedParams"] },

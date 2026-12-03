@@ -4,11 +4,18 @@
  * The one step with no fetch: assignments are written onto the building's feature. An interactive node — the
  * user assigns a type to every building (`source: "user"`), or the expected-fit autoresolve fills heat
  * (`source: "estimated"`). One heat supply per building. The catalogue is an injected slot.
+ *
+ * The gestures COLLECT and commit nothing: the FRAME's continue (the shell's `ContinueButton`) is the step's one
+ * commit, and it calls `run`, which knows nothing about this component. So what the panel collected lives OUTSIDE
+ * React (`held` below), and the panel publishes its readiness for that press on the shared channel
+ * (`core/readiness.ts`) — the store cannot answer it, because it holds nothing until the press.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
+  clearContinueReady,
   defineModule,
+  setContinueReady,
   type BuilderModule,
   type ModelData,
   type ModuleViewProps,
@@ -26,33 +33,67 @@ import {
   vectorsOfType,
 } from "./catalogue";
 
-/** The setting the autoresolve toggle writes, on the module's behalf. */
+/** The setting the autoresolve toggle writes, on the module's behalf. Absent means ON — see `buildFor`. */
 const AUTORESOLVE = "autoresolve";
 
-/** The module's own model: what its controls collected, and the node they were collected for. */
+/** The module's own model: what its controls collected, and the node they were collected for. It lives here, not
+ *  in the component, because `run()` is called by the FRAME's continue, which cannot see this component's state. */
 const held: { nodeId: string | null; types: string[]; autoresolve: boolean | null } = {
   nodeId: null,
   types: [],
   autoresolve: null,
 };
 
-/** Hold a type for `nodeId`, dropping anything held for a different node. */
-export function holdType(nodeId: string, type: string): void {
-  if (held.nodeId !== nodeId) {
-    held.types = [];
-    held.autoresolve = null;
-    held.nodeId = nodeId;
-  }
-  if (!held.types.includes(type)) held.types.push(type);
+/** Listeners for `held` — the pair the sidebar reads it through, so a gesture re-renders the panel. */
+const listeners = new Set<() => void>();
+let version = 0;
+
+function announce(): void {
+  version += 1;
+  for (const listener of [...listeners]) listener();
 }
 
-/** Hold the autoresolve toggle for `nodeId`. */
+/** Subscribe to the draft. The shape `useSyncExternalStore` wants, mirroring `core/readiness.ts`. */
+function subscribeHeld(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** A change token for `useSyncExternalStore` — the snapshot that says "read the draft again". */
+function heldVersion(): number {
+  return version;
+}
+
+/** Collect `type` as the module's one chosen type for `nodeId`. A new pick replaces the last (`noSelectionHint`:
+ *  "one technology per type is applied to every building"), so the panel shows one highlight at a time. */
+export function holdType(nodeId: string, type: string): void {
+  if (held.nodeId !== nodeId) {
+    held.nodeId = nodeId;
+    held.autoresolve = null;
+  }
+  held.types = [type];
+  announce();
+}
+
+/** Collect the autoresolve toggle for `nodeId`, dropping anything held for a different node. */
 export function holdAutoresolve(nodeId: string, on: boolean): void {
   if (held.nodeId !== nodeId) {
-    held.types = [];
     held.nodeId = nodeId;
+    held.types = [];
   }
   held.autoresolve = on;
+  announce();
+}
+
+/** Drop anything collected and bind the draft to `nodeId` — a node change collects nothing, and nothing collected
+ *  on one node may reach another. */
+function clearHeld(nodeId: string): void {
+  held.nodeId = nodeId;
+  held.types = [];
+  held.autoresolve = null;
+  announce();
 }
 
 /** Take what is held and leave nothing behind. */
@@ -61,6 +102,7 @@ function takeHeld(): { types: string[]; autoresolve: boolean | null } {
   held.types = [];
   held.autoresolve = null;
   held.nodeId = null;
+  announce();
   return values;
 }
 
@@ -144,6 +186,23 @@ function autoresolveHeat(
   }
 }
 
+/** What the assignments would become if the draft were committed — the pending model readiness is judged against.
+ *  Built the same way `run` builds its commit (the same collected type and autoresolve), so the frame's continue
+ *  turns green exactly when a press would resolve the step, even though the store holds nothing until then. */
+function projectedTechnologies(data: Readonly<ModelData>): Record<string, TechAssignment[]> {
+  const next: Record<string, TechAssignment[]> = { ...(data.technologies ?? {}) };
+  const buildings = data.buildings;
+  if (buildings === undefined) return next;
+  applyToAll(buildings, held.types, next);
+  // ON unless it has been turned OFF: supplying every building that has heat demand is what this step is for, so
+  // the expected-fit pass is the default rather than an opt-in. An explicit `false` (this toggle, committed) still
+  // wins.
+  if ((held.autoresolve ?? data.advancedParams?.[AUTORESOLVE]) !== false) {
+    autoresolveHeat(buildings, data.buildingParams, next);
+  }
+  return next;
+}
+
 /** The module's own surface, re-exported so a host installs a source through the module's entry point. */
 export { setCatalogueSource } from "./catalogue";
 
@@ -159,6 +218,7 @@ const module = defineModule({
     { port: "technologies" },
     { port: "advancedParams" },
   ],
+  produces: ["technologies", "advancedParams"],
 
   // Both edges are real: a new grid or transformer assignment means these technologies were chosen for a network that no longer exists.
   affect: { buildings: ["technologies"], buildingParams: ["technologies"] },
@@ -179,7 +239,7 @@ const module = defineModule({
     // 1. What the user asked for, then 2. the expected-fit fill.
     applyToAll(buildings, collected.types, next);
 
-    const autoresolve = collected.autoresolve ?? advanced?.[AUTORESOLVE] === true;
+    const autoresolve = (collected.autoresolve ?? advanced?.[AUTORESOLVE]) !== false;
     if (autoresolve === true) autoresolveHeat(buildings, params, next);
 
     // The toggle is a setting, so it lives in the settings port — read above, so this rewrite is licensed.
@@ -210,12 +270,11 @@ function fClassOf(
 const TypeRow: React.FC<{
   alias: string;
   vectors: ReturnType<typeof vectorsOfType>;
-  busy: boolean;
   assignLabel: string;
   /** This type is the one collected for the whole grid, waiting on the module's Continue. */
   selected: boolean;
   onAssign: () => void;
-}> = ({ alias, vectors, busy, assignLabel, selected, onAssign }) => (
+}> = ({ alias, vectors, assignLabel, selected, onAssign }) => (
   <li className="flex items-center justify-between gap-3">
     <span className="min-w-0">
       <span className="block truncate text-sm">{alias}</span>
@@ -229,10 +288,9 @@ const TypeRow: React.FC<{
     </span>
     <button
       type="button"
-      disabled={busy}
       onClick={onAssign}
       aria-pressed={selected}
-      className={`shrink-0 rounded-lg border px-2 py-1 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`shrink-0 rounded-lg border px-2 py-1 text-xs hover:bg-muted ${
         selected ? "border-primary bg-primary/10 font-medium" : "border-border"
       }`}
     >
@@ -241,25 +299,16 @@ const TypeRow: React.FC<{
   </li>
 );
 
-const Component: React.FC<ModuleViewProps> = ({ data, run, nodeId }) => {
+const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId }) => {
   const { t } = useTranslation();
   const { products, failed } = useCatalogue();
-  const [busy, setBusy] = useState(false);
-
-  /** What the user has chosen but not yet committed; nothing commits on click, one Continue hands it all over. */
-  const [typedType, setTypedType] = useState<string | null>(null);
-  const [typedAutoresolve, setTypedAutoresolve] = useState<boolean | null>(null);
+  // The draft is `held`, above: a gesture writes it there (not into a `useState` the frame's continue could never
+  // read), and this subscription is what re-renders the panel when it moves.
+  useSyncExternalStore(subscribeHeld, heldVersion);
 
   // A node change drops what was collected; nothing collected on one node may reach another.
   useEffect(() => {
-    held.nodeId = nodeId;
-    held.types = [];
-    held.autoresolve = null;
-    setTypedType(null);
-    setTypedAutoresolve(null);
-    return () => {
-      held.nodeId = null;
-    };
+    clearHeld(nodeId);
   }, [nodeId]);
 
   const assigned = Object.values(data.technologies ?? {}).reduce(
@@ -267,33 +316,37 @@ const Component: React.FC<ModuleViewProps> = ({ data, run, nodeId }) => {
     0,
   );
   const total = data.buildings?.features.length ?? 0;
-  /** On screen: what was toggled here, or what the model holds. Never both. */
-  const autoresolve = typedAutoresolve ?? data.advancedParams?.[AUTORESOLVE] === true;
+  // On screen: what was collected here, or what the model holds. The draft is bound to this node, so a leftover
+  // from a different node cannot show through before the effect above has run.
+  const selectedType = held.nodeId === nodeId ? held.types[0] : undefined;
+  const typedAutoresolve = held.nodeId === nodeId ? held.autoresolve : null;
+  const autoresolve = (typedAutoresolve ?? data.advancedParams?.[AUTORESOLVE]) !== false;
 
   // The types the catalogue actually has products for, in a stable order.
   const types = Array.from(new Set(products.map(productType))).sort();
 
-  /** One click: *choose* this type for the whole grid. The module's Continue is what commits it. */
+  /** One click: *collect* this type for the whole grid. The frame's continue is what commits it. */
   const assignEverywhere = (type: string): void => {
-    setTypedType(type);
+    holdType(nodeId, type);
   };
 
   const toggleAutoresolve = (): void => {
-    setTypedAutoresolve(!autoresolve);
+    holdAutoresolve(nodeId, !autoresolve);
   };
 
-  /** One gesture, one commit: the type and the toggle are handed over together, then the session moves on. */
-  const commit = (): void => {
-    if (typedType !== null) holdType(nodeId, typedType);
-    if (typedAutoresolve !== null) holdAutoresolve(nodeId, typedAutoresolve);
-    setBusy(true);
-    void run().finally(() => {
-      // The store's values take over again, so a failed run leaves the panel showing the truth.
-      setBusy(false);
-      setTypedType(null);
-      setTypedAutoresolve(null);
-    });
-  };
+  // Readiness: whether a press would leave the step finished. Judged against the PENDING model — the store with
+  // the collected type and toggle laid over it — because the store holds nothing until the press, so a verdict
+  // over it could never turn green. Published from the SIDEBAR instance only, keyed on primitives so a re-render
+  // cannot loop.
+  const pending: Readonly<ModelData> = { ...data, technologies: projectedTechnologies(data) };
+  const waiting = issuesFor(pending)[0]?.message;
+  const ready = waiting === undefined;
+
+  useEffect(() => {
+    if (region !== "sidebar") return undefined;
+    setContinueReady(nodeId, ready ? { ready: true } : { ready: false, ...(waiting === undefined ? {} : { waiting }) });
+    return () => clearContinueReady(nodeId);
+  }, [region, nodeId, ready, waiting]);
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto">
@@ -313,7 +366,6 @@ const Component: React.FC<ModuleViewProps> = ({ data, run, nodeId }) => {
         <input
           type="checkbox"
           checked={autoresolve}
-          disabled={busy}
           onChange={toggleAutoresolve}
           className="h-4 w-4"
         />
@@ -335,9 +387,8 @@ const Component: React.FC<ModuleViewProps> = ({ data, run, nodeId }) => {
                 key={type}
                 alias={defaultProduct(productsOfType(products, type), type)?.alias ?? type}
                 vectors={vectorsOfType(type)}
-                busy={busy}
                 assignLabel={t("modelBuilder.technologies.assignAll")}
-                selected={typedType === type}
+                selected={selectedType === type}
                 onAssign={() => assignEverywhere(type)}
               />
             ))}
@@ -345,14 +396,7 @@ const Component: React.FC<ModuleViewProps> = ({ data, run, nodeId }) => {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={commit}
-        disabled={busy}
-        className="w-full shrink-0 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {t("modelBuilder.technologies.continue")}
-      </button>
+      {/* No button: the gestures above collect into the draft, and the frame's continue is the step's one commit. */}
 
       <p className="shrink-0 border-t border-border pt-3 text-xs text-muted-foreground">
         {t("modelBuilder.technologies.noSelectionHint")}

@@ -29,6 +29,7 @@ const RING: [number, number][] = [[8.6, 49.4], [8.7, 49.4], [8.7, 49.5], [8.6, 4
 const upstream: Module = defineModule({
   id: UPSTREAM_ID,
   params: [{ port: "coordinates" }],
+  produces: ["coordinates"],
   affect: {},
   layout: [],
   // Reads before it writes: the write boundary refuses a blind overwrite of a port the seed already

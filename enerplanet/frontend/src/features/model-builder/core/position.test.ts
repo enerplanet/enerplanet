@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { activeNode, nodeStates, position, positionReport } from "./position";
+import { resolve } from "./resolve";
 import { placementId, transcript, type ModuleRegistry } from "./flow";
 import { createEngine } from "./engine";
 import { createStore } from "./store";
@@ -21,15 +22,19 @@ const SAVE_RESULT: PortKey = "saveResult";
 const start = defineModule({
   id: "start",
   params: [{ port: REGION }],
+  produces: [REGION],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ region: { country: "DE", state: "BW" } }),
   validate: () => [],
 });
 
+/** `produces` is what `run` writes — not what `params` reads. Over-declaring it makes a placement a false
+ * producer for the ones after it, which supersession and availability both read. */
 const draw = defineModule({
   id: "draw",
   params: [{ port: REGION, required: true }, { port: COORDINATES }],
+  produces: [COORDINATES],
   affect: { region: [COORDINATES] },
   layout: [],
   run: (ctx) => {
@@ -42,6 +47,7 @@ const draw = defineModule({
 const grid = defineModule({
   id: "grid",
   params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }],
+  produces: [BUILDINGS],
   affect: { coordinates: [BUILDINGS] },
   layout: [],
   run: (ctx) => {
@@ -54,6 +60,7 @@ const grid = defineModule({
 const save = defineModule({
   id: "save",
   params: [{ port: BUILDINGS, required: true }, { port: SAVE_RESULT }],
+  produces: [SAVE_RESULT],
   affect: {},
   layout: [],
   run: (ctx) => ctx.commit({ saveResult: { modelId: 1, created: true } }),
@@ -133,8 +140,9 @@ describe("the position is the frontier: the first placement that is not done", (
 
     expect(current).toMatchObject({ index: 2, nodeId: "grid", complete: false });
     expect(report[2]).toMatchObject({ state: "stale", pruned: [BUILDINGS] });
-    // save ran, but its input is gone — it cannot be called done either
-    expect(report[3]).toMatchObject({ state: "stale", blocked: [BUILDINGS] });
+    // save keeps its own work, and its input is not gone for good: `grid` sits ahead of it and makes
+    // `buildings`, so save owes nothing and is not blocked. Only `grid` is owed.
+    expect(report[3]).toMatchObject({ state: "done", blocked: [] });
     expect(report.slice(0, 2).map((entry) => entry.state)).toEqual(["done", "done"]);
   });
 
@@ -157,6 +165,7 @@ describe("the position is the frontier: the first placement that is not done", (
     const declaresMore = defineModule({
       id: DECLARES_MORE,
       params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }, { port: LINES }],
+      produces: [COORDINATES, BUILDINGS, LINES],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -192,6 +201,7 @@ describe("a placement is done only when the module's own gate is satisfied", () 
     return defineModule({
       id: PICKY,
       params: [{ port: COORDINATES, required: true }, { port: BUILDINGS }],
+      produces: [COORDINATES, BUILDINGS],
       affect: {},
       layout: [],
       run: (ctx) => {
@@ -242,6 +252,7 @@ describe("a placement is done only when the module's own gate is satisfied", () 
     const idle = defineModule({
       id: IDLE,
       params: [{ port: BUILDINGS, required: true }],
+      produces: [BUILDINGS],
       affect: {},
       layout: [],
       run: () => undefined,
@@ -278,5 +289,161 @@ describe("the transcript grows by appends, and every placement keys its own stat
     expect(states["grid"]).toBe("done"); // the earlier occurrence is untouched
     expect(states["4-grid"]).toBe("done"); // the successor, from its own commit
     expect(position(full, registry, store).complete).toBe(true);
+  });
+});
+
+
+describe("the step list and the resolver agree about what is finished", () => {
+  it("reads work that was pruned as owed, in both models", async () => {
+    const store = createStore(seed());
+    await runAll(store);
+
+    // A prune of grid's output, carrying no node — it is not grid's work, so it adds no commit to grid.
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: GRID_BUILDINGS }]);
+
+    const states = nodeStates(FLOW, registry, store);
+    const { rerun, unresolved, broad } = resolve({
+      flow: FLOW,
+      catalogue: [],
+      end: [],
+      registry,
+      store,
+    });
+
+    // grid lost the work it did, so it owes it again.
+    expect(states.grid).toBe("stale");
+    expect(rerun.map((entry) => entry.id)).toEqual(["grid"]);
+    // Nothing can re-run it but the flow itself, and that is enough: there is nothing to append.
+    expect(unresolved).toEqual([]);
+    // One placement is the ordinary "something went stale" case, not a broad change.
+    expect(broad).toBe(false);
+    expect(states.start).toBe("done");
+    expect(states.draw).toBe("done");
+  });
+
+  it("agrees with the resolver about a placement whose input a step ahead of it will remake", async () => {
+    const store = createStore(seed());
+    await runAll(store);
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: GRID_BUILDINGS }]);
+
+    const states = nodeStates(FLOW, registry, store);
+    const { rerun } = resolve({ flow: FLOW, catalogue: [], end: [], registry, store });
+
+    // `grid` owes its work; `save` does not — it kept its own output, and its input is not gone for good,
+    // because `grid` ahead of it makes `buildings`. The resolver's walk and the step list now answer from the
+    // same rule, which is the point: one rule, read in two places.
+    expect(rerun.map((entry) => entry.id)).toEqual(["grid"]);
+    expect(states.grid).toBe("stale");
+    expect(states.save).toBe("done");
+  });
+
+  it("leaves a placement it can never run to the shell, rather than pretending to run it", () => {
+    // A store with no `buildings`, and a flow with nothing that makes it.
+    const store = createStore(seed());
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: fc() }]);
+    const onlySave = [{ id: "save", moduleId: "save" }];
+
+    const { rerun, unresolved } = resolve({ flow: onlySave, catalogue: [], end: [], registry, store });
+
+    expect(rerun).toEqual([]);
+    expect(unresolved).toEqual([BUILDINGS]);
+    // The step list still shows the work as owed; `unresolved` is what tells the shell that it cannot be done
+    // where the flow stands, and that something has to be appended first.
+    expect(nodeStates(onlySave, registry, store).save).toBe("pending");
+  });
+});
+
+
+describe("a second pass over the same port decides the first, not the store alone", () => {
+  /** Writes `buildings`. */
+  const maker = defineModule({
+    id: "maker",
+    params: [{ port: BUILDINGS }],
+    produces: [BUILDINGS],
+    affect: {},
+    layout: [],
+    run: (ctx) => {
+      ctx.read(BUILDINGS);
+      ctx.commit({ buildings: fc([building("b1")]) });
+    },
+    validate: () => [],
+  });
+
+  /** Needs `buildings`, writes `saveResult`. */
+  const consumer = defineModule({
+    id: "consumer",
+    params: [{ port: BUILDINGS, required: true }, { port: SAVE_RESULT }],
+    produces: [SAVE_RESULT],
+    affect: {},
+    layout: [],
+    run: (ctx) => {
+      ctx.read(SAVE_RESULT);
+      ctx.commit({ saveResult: { modelId: 1, created: true } });
+    },
+    validate: () => [],
+  });
+
+  const local: ModuleRegistry = { maker, consumer };
+
+  /**
+   * A first pass, then a SECOND writer of the same port — the shape the default flow has, where the variant
+   * block saves and re-runs against a new model and writes the very ports the first pass wrote.
+   */
+  const twoPasses = [
+    { id: "maker", moduleId: "maker" },
+    { id: "consumer", moduleId: "consumer" },
+    { id: "maker-variant", moduleId: "maker" },
+  ];
+
+  it("reads the first pass as done and rests the frontier on the second, not back at the start", async () => {
+    const store = createStore(seed());
+    const engine = createEngine(store);
+    await engine.runModule(maker, { id: "maker", moduleId: "maker" });
+    await engine.runModule(consumer, { id: "consumer", moduleId: "consumer" });
+
+    // A change wipes the port both passes make, while the second pass has not run yet. That is exactly what the
+    // variant block does to the first pass: `saveResult → memeRun`, and both passes write both.
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: store.data.buildings }]);
+
+    const states = nodeStates(twoPasses, local, store);
+
+    // The first pass is done: a LATER placement makes `buildings`, so its loss is superseded rather than owed.
+    expect(states.maker).toBe("done");
+    // And the consumer keeps its own work; `buildings` is available to it because `maker` ahead of it makes it.
+    expect(states.consumer).toBe("done");
+
+    // So the frontier is the second pass — forward, where the work actually is.
+    expect(position(twoPasses, local, store)).toMatchObject({ index: 2, nodeId: "maker-variant" });
+    const { rerun } = resolve({ flow: twoPasses, catalogue: [], end: [], registry: local, store });
+    expect(rerun.map((entry) => entry.id)).toEqual(["maker-variant"]);
+  });
+
+  it("drops a module's OWN complaint about a port a later placement re-makes", async () => {
+    // A module whose verdict is about a port some later placement also makes — the shape every solver has:
+    // `run-meme-calliope` reports "the model has not been run yet" whenever `memeRun` is absent.
+    const picky = defineModule({
+      id: "picky",
+      params: [{ port: BUILDINGS }],
+      produces: [],
+      affect: {},
+      layout: [],
+      run: () => undefined,
+      validate: (ctx) =>
+        ctx.store.buildings === undefined ? [{ port: BUILDINGS, message: "Nothing built yet." }] : [],
+    });
+    const pickyLocal: ModuleRegistry = { ...local, picky };
+    const withPicky = [
+      { id: "picky", moduleId: "picky" },
+      { id: "maker-variant", moduleId: "maker" },
+    ];
+
+    const store = createStore(seed());
+    // It ran — a no-op run seals its own trace — and then the port it complains about was taken away.
+    store.applyTransaction([], [], { node: { id: "picky", moduleId: "picky" } });
+    store.applyTransaction([], [{ op: "remove", path: "/buildings", prev: store.data.buildings }]);
+
+    // Its own `validate` still says buildings are missing, but `maker-variant` behind it is about to make them.
+    expect(picky.validate?.({ store: store.data })).toHaveLength(1);
+    expect(nodeStates(withPicky, pickyLocal, store).picky).toBe("done");
   });
 });

@@ -64,6 +64,7 @@ const module = defineModule({
     { port: "saveResult" },
     { port: "memeRun" },
   ],
+  produces: ["memeRun"],
 
   // Two edges, both needed: `modelId` moves when the model is created, `saveResult` every time it is saved.
   affect: { modelId: ["memeRun"], saveResult: ["memeRun"] },
