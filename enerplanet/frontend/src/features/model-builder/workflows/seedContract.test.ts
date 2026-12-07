@@ -68,12 +68,13 @@ describe.skipIf(documents.size === 0)("the backend's seed files", () => {
     const flow = expand(variant, lookup, registry);
 
     // The adjust fragment splices its two modules in; the second `model-save` is the one added after the
-    // adjust, so the run happens against the *adjusted* copy rather than the un-touched fork.
+    // adjust, so the run happens against the *adjusted* copy rather than the un-touched fork. Technologies
+    // comes before the building configurator so the configurator can overwrite the assigned technologies.
     expect(flow.map((node) => node.moduleId)).toEqual([
       "model-save",
       "model-variant",
-      "building-configurator",
       "technologies",
+      "building-configurator",
       "model-save",
       "run-meme-calliope",
       "run-meme-pypsa",
