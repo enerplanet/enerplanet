@@ -21,6 +21,11 @@
       "label": "Grid generation"
     },
     {
+      "id": "grid-editor",
+      "moduleId": "grid-editor",
+      "label": "Grid editor"
+    },
+    {
       "id": "weather",
       "moduleId": "weather",
       "label": "Weather"
