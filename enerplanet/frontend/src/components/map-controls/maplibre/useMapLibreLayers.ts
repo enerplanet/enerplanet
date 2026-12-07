@@ -160,8 +160,14 @@ export function useMapLibreLayers(
       lod2LayerRef.current.setDisabled(marksRef.current.disabled);
       lod2LayerRef.current.setBuildings(lod2, pvSurfaceIds, techMarkers);
     };
-    if (map.isStyleLoaded()) apply();
-    else map.once('idle', apply);
+    const whenLoaded = () => (map.isStyleLoaded() ? apply() : map.once('idle', apply));
+    whenLoaded();
+    // MapLibre drops custom layers on WebGL context loss and does not re-add them on restore.
+    map.on('webglcontextrestored', whenLoaded);
+    return () => {
+      map.off('webglcontextrestored', whenLoaded);
+      map.off('idle', apply);
+    };
   }, [mapRef, mapReady, lod2, pvSurfaceIds, techMarkers]);
 
   const shownMarks = useTechMarksStore((s) => s.shown);
