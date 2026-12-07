@@ -13,12 +13,17 @@ import gridEditor, {
   editCount,
   EMPTY_DRAFT,
   getDraft,
+  getUi,
   gridIdOf,
   hasEdits,
+  nextGridResultId,
   osmIdOf,
   pointOf,
   resetDraft,
+  resetUi,
   setDraft,
+  setUi,
+  transformerList,
   type Draft,
 } from "./index";
 
@@ -88,6 +93,7 @@ describe("the grid-editor declaration", () => {
       { id: LAYERS.buildings },
       { id: LAYERS.cables },
       { id: LAYERS.transformers },
+      { id: "grid-editor-choice", above: LAYERS.transformers },
     ]);
     expect(gridEditor.module.interactive).toBe(LAYERS.transformers);
   });
@@ -163,6 +169,35 @@ describe("the pure edit logic", () => {
       8.5, 49.5,
     ]);
     expect(pointOf(null)).toBeNull();
+  });
+});
+
+describe("the id helper and the transformer list", () => {
+  it("derives a fresh id below every transformer the store and the draft hold", () => {
+    expect(nextGridResultId(grid(), EMPTY_DRAFT)).toBe(-1);
+    const draft: Draft = { ...EMPTY_DRAFT, added: [{ gridResultId: -3, coordinates: [0, 0], kva: 400 }] };
+    expect(nextGridResultId(grid(), draft)).toBe(-4);
+  });
+
+  it("lists the store's transformers with their size", () => {
+    expect(transformerList(grid())).toEqual([
+      { id: 10, kva: 400 },
+      { id: 20, kva: 400 },
+    ]);
+  });
+});
+
+describe("the interaction state", () => {
+  beforeEach(() => resetUi());
+
+  it("starts neutral, takes a mode, and resets", () => {
+    expect(getUi().mode).toBeNull();
+    setUi({ ...getUi(), mode: "add", kva: 630 });
+    expect(getUi().mode).toBe("add");
+    expect(getUi().kva).toBe(630);
+    resetUi();
+    expect(getUi().mode).toBeNull();
+    expect(getUi().kva).toBe(400);
   });
 });
 

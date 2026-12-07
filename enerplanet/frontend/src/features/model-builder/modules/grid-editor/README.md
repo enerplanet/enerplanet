@@ -25,6 +25,20 @@ transaction** the frame's Continue commits (undoable, unlike the legacy configur
   `draw` wins. (This is the shape `core/hasLaterProducer` accounts for: a later producer that *requires* the port
   it makes must not excuse the earlier producer's loss.)
 
+## Interactions
+
+Pick a mode in the sidebar, then act on the map. While a mode is armed the `map` region swaps which catalogue
+layer takes the click and floats a small card naming the mode:
+
+- **Connect** — the buildings layer takes the click; click buildings to select them, choose the target transformer
+  in the sidebar, then connect. The choice layer highlights the selection.
+- **Move** — the transformers layer takes the click; click a transformer, then click where it goes (the map's own
+  `requestPoint`).
+- **Add** — `requestPoint` captures one point; a transformer is collected there at the size chosen in the sidebar.
+- **Remove** — click a transformer to mark it (click again to keep it); marked ones show on the choice layer.
+
+The frame's **Continue** commits the whole collected draft as one transaction; **Discard** drops it.
+
 ## Structure
 
 - `index.tsx` — the contract (`defineModule`), the pure edit logic (`applyDraft`, `hasEdits`, …) and the UI.

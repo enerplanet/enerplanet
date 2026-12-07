@@ -3038,7 +3038,37 @@
       },
       "overlay": {
         "title": "Adjust the grid",
-        "hint": "Reconnect buildings, move, add or remove transformers."
+        "hint": "Reconnect buildings, move, add or remove transformers.",
+        "close": "Close",
+        "shellHint": "Press Continue to commit these edits to the grid."
+      },
+      "mode": {
+        "heading": "Edit",
+        "stop": "Stop",
+        "reconnect": "Connect",
+        "move": "Move",
+        "add": "Add",
+        "remove": "Remove"
+      },
+      "hint": {
+        "reconnect": "Click buildings on the map to select them, then connect them to the transformer chosen here.",
+        "move": "Click a transformer on the map, then click where it should go.",
+        "add": "Click on the map where the new transformer should stand.",
+        "remove": "Click a transformer on the map to mark it for removal; click it again to keep it."
+      },
+      "chosen": "{{count}} building(s) selected",
+      "target": "Connect selected buildings to",
+      "transformerOption": "#{{id}} — {{kva}} kVA",
+      "assign": "Connect {{count}} building(s)",
+      "kva": "Transformer size",
+      "kvaUnit": "{{kva}} kVA",
+      "reset": "Discard",
+      "reviewEdits": "Review edits",
+      "review": {
+        "assign": "Building {{osm}} → transformer #{{target}}",
+        "move": "Transformer #{{id}} moved",
+        "add": "Transformer added — #{{id}}, {{kva}} kVA",
+        "remove": "Transformer #{{id}} removed{{kva}}"
       }
     },
     "map-provider": {

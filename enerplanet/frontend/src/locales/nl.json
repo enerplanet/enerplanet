@@ -3037,7 +3037,37 @@
       },
       "overlay": {
         "title": "Net aanpassen",
-        "hint": "Herverdeel gebouwen, verplaats, voeg transformatoren toe of verwijder ze."
+        "hint": "Herverdeel gebouwen, verplaats, voeg transformatoren toe of verwijder ze.",
+        "close": "Sluiten",
+        "shellHint": "Druk op Doorgaan om deze wijzigingen in het net vast te leggen."
+      },
+      "mode": {
+        "heading": "Bewerken",
+        "stop": "Stop",
+        "reconnect": "Verbinden",
+        "move": "Verplaatsen",
+        "add": "Toevoegen",
+        "remove": "Verwijderen"
+      },
+      "hint": {
+        "reconnect": "Klik gebouwen op de kaart aan om ze te selecteren en verbind ze dan met de hier gekozen transformator.",
+        "move": "Klik een transformator op de kaart aan en dan waar hij moet komen.",
+        "add": "Klik op de kaart waar de nieuwe transformator moet staan.",
+        "remove": "Klik een transformator op de kaart aan om hem voor verwijdering te markeren; klik nogmaals om hem te behouden."
+      },
+      "chosen": "{{count}} gebouw(en) geselecteerd",
+      "target": "Geselecteerde gebouwen verbinden met",
+      "transformerOption": "#{{id}} — {{kva}} kVA",
+      "assign": "{{count}} gebouw(en) verbinden",
+      "kva": "Transformatorgrootte",
+      "kvaUnit": "{{kva}} kVA",
+      "reset": "Verwerpen",
+      "reviewEdits": "Wijzigingen bekijken",
+      "review": {
+        "assign": "Gebouw {{osm}} → transformator #{{target}}",
+        "move": "Transformator #{{id}} verplaatst",
+        "add": "Transformator toegevoegd — #{{id}}, {{kva}} kVA",
+        "remove": "Transformator #{{id}} verwijderd{{kva}}"
       }
     },
     "map-provider": {

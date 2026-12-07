@@ -3060,7 +3060,37 @@
       },
       "overlay": {
         "title": "Netz anpassen",
-        "hint": "Gebäude neu zuordnen, Transformatoren verschieben, hinzufügen oder entfernen."
+        "hint": "Gebäude neu zuordnen, Transformatoren verschieben, hinzufügen oder entfernen.",
+        "close": "Schließen",
+        "shellHint": "Weiter drücken, um diese Änderungen ins Netz zu übernehmen."
+      },
+      "mode": {
+        "heading": "Bearbeiten",
+        "stop": "Stopp",
+        "reconnect": "Verbinden",
+        "move": "Verschieben",
+        "add": "Hinzufügen",
+        "remove": "Entfernen"
+      },
+      "hint": {
+        "reconnect": "Klicke Gebäude auf der Karte an, um sie auszuwählen, und verbinde sie dann mit dem hier gewählten Transformator.",
+        "move": "Klicke einen Transformator auf der Karte an und dann dorthin, wo er stehen soll.",
+        "add": "Klicke auf der Karte dorthin, wo der neue Transformator stehen soll.",
+        "remove": "Klicke einen Transformator auf der Karte an, um ihn zum Entfernen zu markieren; erneut klicken, um ihn zu behalten."
+      },
+      "chosen": "{{count}} Gebäude ausgewählt",
+      "target": "Ausgewählte Gebäude verbinden mit",
+      "transformerOption": "#{{id}} — {{kva}} kVA",
+      "assign": "{{count}} Gebäude verbinden",
+      "kva": "Transformatorengröße",
+      "kvaUnit": "{{kva}} kVA",
+      "reset": "Verwerfen",
+      "reviewEdits": "Änderungen prüfen",
+      "review": {
+        "assign": "Gebäude {{osm}} → Transformator #{{target}}",
+        "move": "Transformator #{{id}} verschoben",
+        "add": "Transformator hinzugefügt — #{{id}}, {{kva}} kVA",
+        "remove": "Transformator #{{id}} entfernt{{kva}}"
       }
     },
     "map-provider": {
