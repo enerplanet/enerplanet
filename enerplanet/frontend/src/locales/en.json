@@ -3025,6 +3025,22 @@
       },
       "autoHint": "This step runs by itself as soon as the area is there."
     },
+    "grid-editor": {
+      "title": "Grid editor",
+      "description": "Adjust the generated grid: reconnect buildings, move, add or remove transformers.",
+      "idle": "The grid is as generated. Continue to keep it.",
+      "none": "No edits yet.",
+      "buildings": "buildings",
+      "transformers": "transformers",
+      "unit": "{{count}} edit(s), not yet committed",
+      "map": {
+        "title": "Adjust the grid"
+      },
+      "overlay": {
+        "title": "Adjust the grid",
+        "hint": "Reconnect buildings, move, add or remove transformers."
+      }
+    },
     "map-provider": {
       "start": "Start",
       "clickToClose": "Click to close"

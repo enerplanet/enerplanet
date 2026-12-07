@@ -3024,6 +3024,22 @@
       },
       "autoHint": "Deze stap loopt vanzelf zodra het gebied er is."
     },
+    "grid-editor": {
+      "title": "Neteditor",
+      "description": "Pas het gegenereerde net aan: herverdeel gebouwen, verplaats, voeg transformatoren toe of verwijder ze.",
+      "idle": "Het net is zoals gegenereerd. Ga verder om het te behouden.",
+      "none": "Nog geen wijzigingen.",
+      "buildings": "gebouwen",
+      "transformers": "transformatoren",
+      "unit": "{{count}} wijziging(en), nog niet vastgelegd",
+      "map": {
+        "title": "Net aanpassen"
+      },
+      "overlay": {
+        "title": "Net aanpassen",
+        "hint": "Herverdeel gebouwen, verplaats, voeg transformatoren toe of verwijder ze."
+      }
+    },
     "map-provider": {
       "start": "Start",
       "clickToClose": "Klik om te sluiten"

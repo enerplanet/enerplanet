@@ -3025,6 +3025,22 @@
       },
       "autoHint": "Este paso se ejecuta solo en cuanto exista el área."
     },
+    "grid-editor": {
+      "title": "Editor de red",
+      "description": "Ajusta la red generada: reasigna edificios, mueve, añade o elimina transformadores.",
+      "idle": "La red está tal como se generó. Continúa para conservarla.",
+      "none": "Aún no hay cambios.",
+      "buildings": "edificios",
+      "transformers": "transformadores",
+      "unit": "{{count}} cambio(s), aún sin confirmar",
+      "map": {
+        "title": "Ajustar la red"
+      },
+      "overlay": {
+        "title": "Ajustar la red",
+        "hint": "Reasigna edificios, mueve, añade o elimina transformadores."
+      }
+    },
     "map-provider": {
       "start": "Inicio",
       "clickToClose": "Clic para cerrar"

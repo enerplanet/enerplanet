@@ -3047,6 +3047,22 @@
       },
       "autoHint": "Dieser Schritt läuft von selbst, sobald das Gebiet vorhanden ist."
     },
+    "grid-editor": {
+      "title": "Netzeditor",
+      "description": "Das erzeugte Netz anpassen: Gebäude neu zuordnen, Transformatoren verschieben, hinzufügen oder entfernen.",
+      "idle": "Das Netz ist wie erzeugt. Weiter, um es zu behalten.",
+      "none": "Noch keine Änderungen.",
+      "buildings": "Gebäude",
+      "transformers": "Transformatoren",
+      "unit": "{{count}} Änderung(en), noch nicht übernommen",
+      "map": {
+        "title": "Netz anpassen"
+      },
+      "overlay": {
+        "title": "Netz anpassen",
+        "hint": "Gebäude neu zuordnen, Transformatoren verschieben, hinzufügen oder entfernen."
+      }
+    },
     "map-provider": {
       "start": "Start",
       "clickToClose": "Klicken zum Schließen"

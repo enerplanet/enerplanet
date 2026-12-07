@@ -33,6 +33,8 @@ import modelVariant from "../modules/model-variant";
 
 import compareVariant from "../modules/compare-variant";
 
+import gridEditor from "../modules/grid-editor";
+
 export const MODULES: readonly BuilderModule[] = [
   modelStart,
   mapProvider,
@@ -48,6 +50,7 @@ export const MODULES: readonly BuilderModule[] = [
   resultOverview,
   modelVariant,
   compareVariant,
+  gridEditor,
 ];
 
 /** The module that provides the map, and how the frame builds the host it mounts. */
