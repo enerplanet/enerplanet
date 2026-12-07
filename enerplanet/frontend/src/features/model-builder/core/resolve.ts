@@ -174,6 +174,12 @@ function owesWork(store: Store, flow: Flow, registry: ModuleRegistry, index: num
  * placements may write one port — the variant block deliberately does — and the later writer is the one that
  * counts.
  *
+ * A later placement only supersedes when it can make the port FROM SCRATCH: one that also lists the port as
+ * `required` needs what is already there and TRANSFORMS it (a grid editor over a grid generator), so it cannot
+ * stand in for the earlier producer's loss — the earlier producer has to re-run first. Without this, a
+ * transformer step would excuse its own source's loss and be asked to re-run against a store that no longer
+ * holds its input.
+ *
  * A RE-RUN of the same placement is not a later point in the flow: it is the same position, executed again, and
  * its commit is appended to the end of the transcript. Counting it would let a successor excuse its own original
  * for everything the original writes — which read as `model-start` being done with no name at all, because
@@ -191,7 +197,12 @@ export function hasLaterProducer(
 
   for (let later = index + 1; later < flow.length; later += 1) {
     if (nodeName(flow[later]) === name) continue;
-    if (registry[flow[later].moduleId]?.produces.includes(port) === true) return true;
+    const laterModule = registry[flow[later].moduleId];
+    if (laterModule?.produces.includes(port) !== true) continue;
+    // A transformer, not an independent producer: it needs the port to already exist, so it cannot excuse the
+    // earlier producer's loss.
+    if (requiredPorts(laterModule).includes(port)) continue;
+    return true;
   }
 
   return false;
