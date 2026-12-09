@@ -9,7 +9,9 @@ import {
   runInScratch,
 } from "@model-builder/core";
 import gridEditor, {
+  addedOrdinal,
   applyDraft,
+  connectionLines,
   editCount,
   EMPTY_DRAFT,
   getDraft,
@@ -23,6 +25,7 @@ import gridEditor, {
   resetUi,
   setDraft,
   setUi,
+  transformerChips,
   transformerList,
   type Draft,
 } from "./index";
@@ -30,8 +33,11 @@ import gridEditor, {
 /** The node these cases run as — the module's own id, which is what a host uses in test mode. */
 const NODE = gridEditor.module.id;
 
-/** A fresh draft each case: the module's draft lives outside React, so it has to be cleared by hand. */
-beforeEach(() => resetDraft());
+/** A fresh draft and interaction state each case: both live outside React, so they have to be cleared by hand. */
+beforeEach(() => {
+  resetDraft();
+  resetUi();
+});
 
 /** A two-building, two-transformer grid — the shape `grid-generation` produces. */
 function grid(): {
@@ -163,11 +169,12 @@ describe("the pure edit logic", () => {
     expect(gridIdOf({ properties: {} })).toBeNull();
   });
 
-  it("takes a feature's point, a polygon's centre for the footprint", () => {
+  it("takes a feature's point, and a polygon's area centroid for the footprint", () => {
     expect(pointOf({ type: "Point", coordinates: [8.6, 49.4] })).toEqual([8.6, 49.4]);
-    expect(pointOf({ type: "Polygon", coordinates: [[[8.0, 49.0], [9.0, 49.0], [9.0, 50.0], [8.0, 49.0]]] })).toEqual([
-      8.5, 49.5,
-    ]);
+    // A triangle's area centroid is its vertex mean: ((8+9+9)/3, (49+49+50)/3).
+    const centre = pointOf({ type: "Polygon", coordinates: [[[8.0, 49.0], [9.0, 49.0], [9.0, 50.0], [8.0, 49.0]]] });
+    expect(centre?.[0]).toBeCloseTo(26 / 3, 9);
+    expect(centre?.[1]).toBeCloseTo(148 / 3, 9);
     expect(pointOf(null)).toBeNull();
   });
 });
@@ -185,6 +192,14 @@ describe("the id helper and the transformer list", () => {
       { id: 20, kva: 400 },
     ]);
   });
+
+  it("numbers a client-added transformer among the draft's adds, and only those", () => {
+    const added = [{ gridResultId: -3, coordinates: [0, 0] as [number, number], kva: 400 }];
+    expect(addedOrdinal(-3, added)).toBe(1);
+    // A generated one, or a negative id the draft no longer holds.
+    expect(addedOrdinal(10, added)).toBeNull();
+    expect(addedOrdinal(-9, added)).toBeNull();
+  });
 });
 
 describe("the interaction state", () => {
@@ -198,6 +213,95 @@ describe("the interaction state", () => {
     resetUi();
     expect(getUi().mode).toBeNull();
     expect(getUi().kva).toBe(400);
+  });
+});
+
+describe("the editor's connection lines", () => {
+  /** A grid with genuine generated cables: grid 10 is cabled, grid 20 is not. */
+  function cabledGrid() {
+    const data = grid();
+    data.lines = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { grid_result_id: 10, cable_type: "NYY_4_16" },
+          geometry: { type: "LineString", coordinates: [[8.6, 49.4], [8.605, 49.405]] },
+        },
+      ],
+    };
+    return data;
+  }
+
+  it("links every building the generated cables do not reach", () => {
+    const lines = connectionLines(grid(), EMPTY_DRAFT, getUi());
+    expect(lines.features.map((f) => f.properties?.grid_result_id).sort()).toEqual([10, 20]);
+  });
+
+  it("leaves a building its generated cable already serves to the generated lines", () => {
+    const lines = connectionLines(cabledGrid(), EMPTY_DRAFT, getUi());
+    expect(lines.features.map((f) => f.properties?.grid_result_id)).toEqual([20]);
+  });
+
+  it("shows the connection the draft moved, even onto a transformer already cabled", () => {
+    // Both grids cabled, so nothing else is drawn and the moved link is the only one.
+    const data = grid();
+    data.lines = {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: { grid_result_id: 10 }, geometry: { type: "LineString", coordinates: [[8.6, 49.4], [8.605, 49.405]] } },
+        { type: "Feature", properties: { grid_result_id: 20 }, geometry: { type: "LineString", coordinates: [[8.62, 49.4], [8.625, 49.405]] } },
+      ],
+    };
+    const draft: Draft = { ...EMPTY_DRAFT, assignments: { b1: 20 } };
+
+    const lines = connectionLines(data, draft, getUi());
+    expect(lines.features).toHaveLength(1);
+    expect(lines.features[0].properties?.grid_result_id).toBe(20);
+  });
+
+  it("draws a link for a building the draft connects to an added transformer", () => {
+    const data = cabledGrid();
+    data.lines = {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: { grid_result_id: 10 }, geometry: { type: "LineString", coordinates: [[8.6, 49.4], [8.605, 49.405]] } },
+        { type: "Feature", properties: { grid_result_id: 20 }, geometry: { type: "LineString", coordinates: [[8.62, 49.4], [8.625, 49.405]] } },
+      ],
+    };
+    const draft: Draft = {
+      ...EMPTY_DRAFT,
+      assignments: { b1: -1 },
+      added: [{ gridResultId: -1, coordinates: [8.61, 49.41], kva: 630 }],
+    };
+
+    const lines = connectionLines(data, draft, getUi());
+    expect(lines.features).toHaveLength(1);
+    expect(lines.features[0].properties?.grid_result_id).toBe(-1);
+    // The link ends at the added transformer's own point.
+    expect((lines.features[0].geometry as GeoJSON.LineString).coordinates[1]).toEqual([8.61, 49.41]);
+  });
+
+  it("follows a moved transformer — its cabled buildings get ties to the new point", () => {
+    // Grid 10's building IS cabled, but the cable ends at the old spot once the transformer moves.
+    const draft: Draft = { ...EMPTY_DRAFT, moved: { 10: [8.7, 49.5] } };
+    const lines = connectionLines(cabledGrid(), draft, getUi());
+
+    const moved = lines.features.find((f) => f.properties?.grid_result_id === 10);
+    expect(moved).toBeDefined();
+    expect((moved?.geometry as GeoJSON.LineString).coordinates[1]).toEqual([8.7, 49.5]);
+  });
+});
+
+describe("the transformer chips", () => {
+  it("stamps every transformer with the glyph the shared layer renders", () => {
+    const chips = transformerChips(grid().transformers);
+    expect(chips?.features).toHaveLength(2);
+    expect(chips?.features.every((f) => f.properties?.grid_editor_glyph === "grid-editor-transformer")).toBe(true);
+  });
+
+  it("passes an absent collection straight through", () => {
+    expect(transformerChips(undefined)).toBeUndefined();
   });
 });
 

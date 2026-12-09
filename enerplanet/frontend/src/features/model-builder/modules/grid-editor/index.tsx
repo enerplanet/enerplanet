@@ -8,8 +8,10 @@
  *
  * Two deliberate scope limits, honest rather than half-done:
  *  - **No cable re-routing.** Reconnecting a building changes which transformer supplies it (`grid_result_id`),
- *    which is what the power-flow topology reads, but the low-voltage cable polylines are left as generated — a
- *    client cannot road-route them the way pylovo does.
+ *    which is what the power-flow topology reads; the low-voltage cable polylines the generator produced are
+ *    left as they are — a client cannot road-route them the way pylovo does. What the editor DOES draw (on its
+ *    own layer) is the connections IT moved, and any building on a transformer the generated cables do not reach
+ *    (a transformer the user added): straight links, so a reconnect is visible rather than silent.
  *  - **Reads and writes the SAME ports** as `grid-generation` (a *transformer* step, not an independent re-maker):
  *    the frame draws every placed module in flow order, so placed after the generator this module's `draw` wins.
  *
@@ -20,7 +22,7 @@
  * Regions: `map`, `sidebar`, `bottom`, `overlay`.
  */
 
-import { useEffect, useSyncExternalStore, type FC } from "react";
+import { useEffect, useRef, useSyncExternalStore, type FC } from "react";
 import {
   defineModule,
   LAYERS,
@@ -32,6 +34,7 @@ import {
   type ModelData,
   type ModuleViewProps,
   type OverlayControl,
+  type SymbolOptions,
 } from "@model-builder/core";
 import { useTranslation } from "@spatialhub/i18n";
 
@@ -131,11 +134,13 @@ interface Ui {
   moving: number | null;
   /** `add`: the size the next placed transformer is given. */
   kva: number;
+  /** `reconnect`: which half of the two-step pick is live — buildings first, then the target transformer. */
+  stage: "buildings" | "transformer";
 }
 
 const KVA_OPTIONS = [100, 250, 400, 630, 800, 1000, 1250] as const;
 
-const EMPTY_UI: Ui = { mode: null, chosen: [], target: null, moving: null, kva: 400 };
+const EMPTY_UI: Ui = { mode: null, chosen: [], target: null, moving: null, kva: 400, stage: "buildings" };
 
 let ui: Ui = EMPTY_UI;
 const uiListeners = new Set<() => void>();
@@ -190,30 +195,81 @@ export function gridIdOf(
   return null;
 }
 
-/** A feature's position as a single point — a Point as itself, a polygon as its bounding-box centre. */
+/**
+ * A feature's position as a single point — a Point as itself, else the polygon's AREA centroid. This is the
+ * same point pylovo builds a building's connection from (`_geometry_point` → `shapely.centroid`), so a link the
+ * editor draws ends where an original one does; a bounding-box centre does not, for an irregular footprint.
+ */
 export function pointOf(geometry: GeoJSON.Geometry | null | undefined): [number, number] | null {
   if (geometry === null || geometry === undefined) return null;
   if (geometry.type === "Point") return geometry.coordinates as [number, number];
-  if (geometry.type === "Polygon") return ringCentre(geometry.coordinates[0]);
-  if (geometry.type === "MultiPolygon") return ringCentre(geometry.coordinates[0]?.[0]);
+  if (geometry.type === "Polygon") return polygonAreaCentroid(geometry.coordinates)?.point ?? null;
+  if (geometry.type === "MultiPolygon") {
+    let area = 0;
+    let sx = 0;
+    let sy = 0;
+    for (const polygon of geometry.coordinates) {
+      const part = polygonAreaCentroid(polygon);
+      if (part === null) continue;
+      area += part.area;
+      sx += part.point[0] * part.area;
+      sy += part.point[1] * part.area;
+    }
+    return area > 0 ? [sx / area, sy / area] : null;
+  }
   return null;
 }
 
-function ringCentre(ring: readonly (readonly number[])[] | undefined): [number, number] | null {
-  if (ring === undefined || ring.length === 0) return null;
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const [x, y] of ring) {
-    if (typeof x !== "number" || typeof y !== "number") continue;
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x);
-    maxY = Math.max(maxY, y);
+/** A polygon's net area and area centroid — the outer ring minus its holes, as shapely's `.centroid` computes. */
+function polygonAreaCentroid(
+  rings: readonly (readonly (readonly number[])[])[] | undefined,
+): { area: number; point: [number, number] } | null {
+  const outer = ringAreaCentroid(rings?.[0]);
+  if (outer === null || rings === undefined) return null;
+
+  let area = outer.area;
+  let sx = outer.point[0] * outer.area;
+  let sy = outer.point[1] * outer.area;
+  for (let i = 1; i < rings.length; i += 1) {
+    const hole = ringAreaCentroid(rings[i]);
+    if (hole === null) continue;
+    area -= hole.area;
+    sx -= hole.point[0] * hole.area;
+    sy -= hole.point[1] * hole.area;
   }
-  if (!Number.isFinite(minX)) return null;
-  return [(minX + maxX) / 2, (minY + maxY) / 2];
+  if (area <= 0) return outer;
+  return { area, point: [sx / area, sy / area] };
+}
+
+/** A ring's area and its area centroid, in the ring's own (lon/lat) plane — planar, as shapely's is. */
+function ringAreaCentroid(
+  ring: readonly (readonly number[])[] | undefined,
+): { area: number; point: [number, number] } | null {
+  const count = ring?.length ?? 0;
+  if (ring === undefined || count < 3) return null;
+
+  let twiceArea = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < count; i += 1) {
+    const a = ring[i];
+    const b = ring[(i + 1) % count];
+    const x0 = a?.[0];
+    const y0 = a?.[1];
+    const x1 = b?.[0];
+    const y1 = b?.[1];
+    if (typeof x0 !== "number" || typeof y0 !== "number" || typeof x1 !== "number" || typeof y1 !== "number") {
+      return null;
+    }
+    const cross = x0 * y1 - x1 * y0;
+    twiceArea += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  }
+  if (twiceArea === 0) return null;
+
+  // 6A = 3·(2A); the signed area keeps the division sign-correct.
+  return { area: Math.abs(twiceArea) / 2, point: [cx / (3 * twiceArea), cy / (3 * twiceArea)] };
 }
 
 /** The next client-made transformer id: below every id the store or the draft already holds, so it never clashes. */
@@ -223,6 +279,16 @@ export function nextGridResultId(data: Readonly<ModelData>, draft: Draft): numbe
     ...draft.added.map((seed) => seed.gridResultId),
   ].filter((id): id is number => id !== null);
   return Math.min(0, ...ids) - 1;
+}
+
+/**
+ * A client-added transformer's place among the draft's adds, 1-based — `null` for a generated transformer, or an
+ * id the draft does not hold. Client-made ids are negative on purpose; the ordinal is what the user reads instead.
+ */
+export function addedOrdinal(id: number, added: readonly TransformerSeed[]): number | null {
+  if (id >= 0) return null;
+  const at = added.findIndex((seed) => seed.gridResultId === id);
+  return at === -1 ? null : at + 1;
 }
 
 /** Add `value` to the list, or take it out if it is already there. */
@@ -318,11 +384,107 @@ const BUILDINGS_EXTRUSION: LayerExtrusion = { fallback: 8, color: "#3b82f6" };
 /** The selection/preview layer — this module's own name, drawn above the grid's transformers (`onTop`). */
 const CHOICE_LAYER = "grid-editor-choice";
 
-/** The selection colour: amber, distinct from the grid's blue buildings and its own transformer colour. */
+/** The selection colour: amber, distinct from the grid's blue buildings and the transformer violet. */
 const CHOICE_COLOR = "#f59e0b";
 
-/** What the selection layer shows: the buildings chosen for a reconnect, and the transformers marked to move
- *  (`moving`) or remove (in the draft). Added transformers already ride on the transformers layer. */
+/**
+ * The transformers read as transformers, not bare points: the shared `transformers` layer gets a glyph chip, a
+ * little bigger than a dot, in a colour of its own. The glyph's NAME is namespaced on purpose — the provider keys
+ * chips by name in ONE map-wide image table, so two modules must not claim the same name.
+ */
+const TRANSFORMER_COLOR = "#6d28d9";
+const TRANSFORMER_GLYPH_PROPERTY = "grid_editor_glyph";
+const TRANSFORMER_GLYPH_NAME = "grid-editor-transformer";
+const TRANSFORMER_SYMBOL: SymbolOptions = {
+  iconFrom: TRANSFORMER_GLYPH_PROPERTY,
+  glyphs: { [TRANSFORMER_GLYPH_NAME]: "⚡" },
+  size: 30,
+  background: TRANSFORMER_COLOR,
+};
+
+/** The transformers with the glyph key stamped on, so the layer's symbol lane can draw each as a transformer. */
+export function transformerChips(
+  transformers: GeoJSON.FeatureCollection | undefined,
+): GeoJSON.FeatureCollection | undefined {
+  if (transformers === undefined) return undefined;
+  return {
+    ...transformers,
+    features: transformers.features.map((feature) => ({
+      ...feature,
+      properties: { ...feature.properties, [TRANSFORMER_GLYPH_PROPERTY]: TRANSFORMER_GLYPH_NAME },
+    })),
+  };
+}
+
+/** Every transformer the DRAFT describes — removals and moves applied, additions included — by `grid_result_id`. */
+function transformerGeometry(data: Readonly<ModelData>, draft: Draft): Map<number, GeoJSON.Feature> {
+  const byId = new Map<number, GeoJSON.Feature>();
+  for (const feature of editedTransformers(data.transformers, draft)?.features ?? []) {
+    const id = gridIdOf(feature);
+    if (id !== null) byId.set(id, feature);
+  }
+  return byId;
+}
+
+/** The straight LV link from a building to its transformer — the editor's own view of the connection. */
+function connectionFeature(from: [number, number], to: [number, number], gridResultId: number): GeoJSON.Feature {
+  return {
+    type: "Feature",
+    properties: { grid_result_id: gridResultId, grid_editor_connection: true },
+    geometry: { type: "LineString", coordinates: [from, to] },
+  };
+}
+
+/**
+ * The LV connections the editor draws: a link for every building whose connection the editor moved (the draft's
+ * reassignments, and the live pick), and for every building that sits on a transformer the generated cables do
+ * NOT reach — one the user added (no cable at all), or one that was moved (its cable ends at the old spot). A
+ * building still on an unmoved, cabled transformer is left to the generated `lines`; this module does not redraw
+ * routing it did not create.
+ */
+export function connectionLines(
+  data: Readonly<ModelData>,
+  draft: Draft,
+  ui: Ui,
+): GeoJSON.FeatureCollection {
+  const transformers = transformerGeometry(data, draft);
+
+  // The grid ids the generated cables already serve: a building on one of these needs no drawn link.
+  const cabled = new Set<number>();
+  for (const feature of data.lines?.features ?? []) {
+    const id = gridIdOf(feature);
+    if (id !== null) cabled.add(id);
+  }
+
+  const features: GeoJSON.Feature[] = [];
+
+  for (const building of data.buildings?.features ?? []) {
+    const osm = osmIdOf(building);
+    if (osm === null) continue;
+
+    const edited = osm in draft.assignments;
+    const live = ui.mode === "reconnect" && ui.target !== null && ui.chosen.includes(osm);
+    const targetId = edited ? draft.assignments[osm] : live ? ui.target : gridIdOf(building);
+    if (targetId === null || targetId === undefined) continue;
+
+    // Drawn when the editor moved the connection, when the target itself moved (its generated cable now ends at
+    // the old spot), or when the target has no generated cable to show it.
+    const moved = targetId in draft.moved;
+    if (!edited && !live && !moved && cabled.has(targetId)) continue;
+
+    const transformer = transformers.get(targetId);
+    const from = pointOf(building.geometry);
+    const to = transformer === undefined ? null : pointOf(transformer.geometry);
+    if (from === null || to === null) continue;
+
+    features.push(connectionFeature(from, to, targetId));
+  }
+
+  return { type: "FeatureCollection", features };
+}
+
+/** What the selection layer shows: the buildings chosen for a reconnect, the transformers marked to move
+ *  (`moving`) or remove (in the draft), and the LV connections the editor moved or added. */
 function choiceCollection(data: Readonly<ModelData>, draft: Draft, ui: Ui): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
 
@@ -335,8 +497,11 @@ function choiceCollection(data: Readonly<ModelData>, draft: Draft, ui: Ui): GeoJ
   const removed = new Set(draft.removed);
   for (const feature of data.transformers?.features ?? []) {
     const id = gridIdOf(feature);
-    if (id !== null && (removed.has(id) || id === ui.moving)) features.push(feature);
+    if (id !== null && (removed.has(id) || id === ui.moving || id === ui.target)) features.push(feature);
   }
+
+  // The editor's own view of the connections it moved, or that the generated cables cannot show.
+  features.push(...connectionLines(data, draft, ui).features);
 
   return { type: "FeatureCollection", features };
 }
@@ -378,7 +543,12 @@ const module = defineModule({
     const effective = applyDraft(data, draft);
     setFeatures(map, LAYERS.buildings, effective.buildings, { extrusion: BUILDINGS_EXTRUSION });
     setFeatures(map, LAYERS.cables, data.lines);
-    setFeatures(map, LAYERS.transformers, effective.transformers);
+    // The transformers get a glyph chip and a colour of their own: bigger than a bare point, and readable as a
+    // transformer at a glance. A shared layer, so this restyles them wherever the step is placed.
+    setFeatures(map, LAYERS.transformers, transformerChips(effective.transformers), {
+      color: TRANSFORMER_COLOR,
+      symbol: TRANSFORMER_SYMBOL,
+    });
     setFeatures(map, CHOICE_LAYER, choiceCollection(data, draft, ui), { color: CHOICE_COLOR, onTop: true });
   },
 
@@ -424,6 +594,27 @@ const MODE_HINT: Record<Mode, string> = {
   remove: "modelBuilder.grid-editor.hint.remove",
 };
 
+/** `reconnect` is two map picks in a row: the buildings, then the transformer they go to. */
+const RECONNECT_HINT: Record<"buildings" | "transformer", string> = {
+  buildings: "modelBuilder.grid-editor.reconnect.pickBuildings",
+  transformer: "modelBuilder.grid-editor.reconnect.pickTransformer",
+};
+
+/**
+ * How a transformer reads to the user: `#12` for a generated one, `New transformer 1` for one the user added —
+ * a client-made id is negative on purpose and is not something to show.
+ */
+function useTransformerName(): (id: number) => string {
+  const { t } = useTranslation();
+  const draft = useDraft();
+  return (id: number): string => {
+    const ordinal = addedOrdinal(id, draft.added);
+    return ordinal === null
+      ? t("modelBuilder.grid-editor.transformer.generated", "#{{id}}", { id })
+      : t("modelBuilder.grid-editor.transformer.new", "New transformer {{n}}", { n: ordinal });
+  };
+}
+
 /**
  * The map: installs the click dispatch and the point-picks for the armed mode, keeps the map showing the
  * store-under-the-draft, and floats a small card naming the mode. The heavy controls live in the sidebar.
@@ -436,20 +627,29 @@ const MapRegion: FC<{ map: MapService; data: Readonly<ModelData>; overlay: Overl
   const { t } = useTranslation();
   const ui = useUi();
   const draft = useDraft();
+  const name = useTransformerName();
 
-  // Which catalogue layer takes the click this mode needs: reconnect selects buildings, move/remove pick a
-  // transformer. `add` needs no layer — it uses the map's own point capture.
+  // Which catalogue layer takes the click this mode needs: reconnect selects buildings first, then the target
+  // transformer; move/remove pick a transformer. `add` needs no layer — it uses the map's own point capture.
   useEffect(() => {
-    map.setInteractiveLayer(ui.mode === "reconnect" ? LAYERS.buildings : LAYERS.transformers);
-  }, [map, ui.mode]);
+    const layer =
+      ui.mode === "reconnect" && ui.stage === "buildings" ? LAYERS.buildings : LAYERS.transformers;
+    map.setInteractiveLayer(layer);
+  }, [map, ui.mode, ui.stage]);
 
   // Clicks. Subscribed once: the listener reads the live module state, not a render's closure.
   useEffect(() => {
     const stop = map.onElementClick((click: MapClick) => {
       const current = getUi();
       if (current.mode === "reconnect") {
-        const osm = osmIdOf(click.feature);
-        if (osm !== null) setUi({ ...current, chosen: toggle(current.chosen, osm) });
+        // Two steps, both on the map: pick the buildings, then pick the transformer they go to.
+        if (current.stage === "buildings") {
+          const osm = osmIdOf(click.feature);
+          if (osm !== null) setUi({ ...current, chosen: toggle(current.chosen, osm) });
+        } else {
+          const target = gridIdOf(click.feature);
+          if (target !== null) setUi({ ...current, target });
+        }
         return;
       }
 
@@ -525,15 +725,20 @@ const MapRegion: FC<{ map: MapService; data: Readonly<ModelData>; overlay: Overl
 
   if (ui.mode === null) return null;
 
+  const hint = ui.mode === "reconnect" ? RECONNECT_HINT[ui.stage] : MODE_HINT[ui.mode];
+
   return (
     <div className="pointer-events-auto flex max-h-full max-w-xs flex-col gap-2 overflow-auto rounded-lg border border-border bg-card/95 p-4 shadow-sm">
       <h3 className="shrink-0 text-base font-semibold">{t(MODE_LABEL[ui.mode])}</h3>
-      <p className="shrink-0 text-sm text-muted-foreground">{t(MODE_HINT[ui.mode])}</p>
+      <p className="shrink-0 text-sm text-muted-foreground">{t(hint)}</p>
 
       {ui.mode === "reconnect" && ui.chosen.length > 0 && (
         <p className="shrink-0 text-sm">
           {t("modelBuilder.grid-editor.chosen", "{{count}} building(s) selected", { count: ui.chosen.length })}
         </p>
+      )}
+      {ui.mode === "reconnect" && ui.target !== null && (
+        <p className="shrink-0 text-sm">{name(ui.target)}</p>
       )}
 
       <button
@@ -584,9 +789,17 @@ const SidebarRegion: FC<{ data: Readonly<ModelData>; overlay: OverlayControl }> 
   const ui = useUi();
   const draft = useDraft();
   const pending = editCount(draft);
+  const name = useTransformerName();
 
-  const transformers = transformerList(data);
-  const target = ui.target ?? transformers[0]?.id ?? null;
+  // Leaving the step forgets what was collected. The sidebar is mounted for the whole step, so its unmount is the
+  // step ending — clearing here (not on mount) is what keeps the overlay's own mount from wiping the edits.
+  useEffect(
+    () => () => {
+      resetDraft();
+      resetUi();
+    },
+    [],
+  );
 
   const modes: Mode[] = ["reconnect", "move", "add", "remove"];
 
@@ -616,39 +829,50 @@ const SidebarRegion: FC<{ data: Readonly<ModelData>; overlay: OverlayControl }> 
 
       {ui.mode === "reconnect" && (
         <div className="shrink-0 space-y-2">
-          <label className="text-sm text-muted-foreground" htmlFor="grid-editor-target">
-            {t("modelBuilder.grid-editor.target", "Connect selected buildings to")}
-          </label>
-          <select
-            id="grid-editor-target"
-            value={target ?? ""}
-            onChange={(event) => setUi({ ...ui, target: Number(event.target.value) })}
-            disabled={transformers.length === 0}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm disabled:opacity-40"
-          >
-            {transformers.map((item) => (
-              <option key={item.id} value={item.id}>
-                {t("modelBuilder.grid-editor.transformerOption", "#{{id}} — {{kva}} kVA", {
-                  id: item.id,
-                  kva: item.kva ?? "—",
-                })}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={ui.chosen.length === 0 || target === null}
-            onClick={() => {
-              if (target === null) return;
-              const assignments = { ...draft.assignments };
-              for (const osm of ui.chosen) assignments[osm] = target;
-              setDraft({ ...draft, assignments });
-              setUi({ ...ui, chosen: [] });
-            }}
-            className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t("modelBuilder.grid-editor.assign", "Connect {{count}} building(s)", { count: ui.chosen.length })}
-          </button>
+          <p className="text-sm text-muted-foreground">{t(RECONNECT_HINT[ui.stage])}</p>
+          {ui.stage === "buildings" ? (
+            <>
+              <p className="text-sm">
+                {t("modelBuilder.grid-editor.chosen", "{{count}} building(s) selected", { count: ui.chosen.length })}
+              </p>
+              <button
+                type="button"
+                disabled={ui.chosen.length === 0}
+                onClick={() => setUi({ ...ui, stage: "transformer" })}
+                className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t("modelBuilder.grid-editor.reconnect.continue", "Continue")}
+              </button>
+            </>
+          ) : (
+            <div className="space-y-2">
+              {ui.target !== null && <p className="text-sm">{name(ui.target)}</p>}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUi({ ...ui, stage: "buildings", target: null })}
+                  className="flex-1 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted"
+                >
+                  {t("modelBuilder.grid-editor.reconnect.back", "Back")}
+                </button>
+                <button
+                  type="button"
+                  disabled={ui.target === null}
+                  onClick={() => {
+                    const target = ui.target;
+                    if (target === null) return;
+                    const assignments = { ...draft.assignments };
+                    for (const osm of ui.chosen) assignments[osm] = target;
+                    setDraft({ ...draft, assignments });
+                    setUi({ ...ui, chosen: [], target: null, stage: "buildings" });
+                  }}
+                  className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t("modelBuilder.grid-editor.reconnect.apply", "Connect")}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -749,27 +973,28 @@ const BottomRegion: FC<{ data: Readonly<ModelData> }> = ({ data }) => {
 const OverlayRegion: FC<{ data: Readonly<ModelData>; overlay: OverlayControl }> = ({ data, overlay }) => {
   const { t } = useTranslation();
   const draft = useDraft();
+  const name = useTransformerName();
 
   const kvaOf = (id: number): number | null =>
     transformerList(data).find((item) => item.id === id)?.kva ?? null;
 
   const lines: string[] = [
     ...Object.entries(draft.assignments).map(([osm, target]) =>
-      t("modelBuilder.grid-editor.review.assign", "Building {{osm}} → transformer #{{target}}", { osm, target }),
+      t("modelBuilder.grid-editor.review.assign", "Building {{osm}} → {{target}}", { osm, target: name(target) }),
     ),
     ...Object.entries(draft.moved).map(([id]) =>
-      t("modelBuilder.grid-editor.review.move", "Transformer #{{id}} moved", { id }),
+      t("modelBuilder.grid-editor.review.move", "{{name}} moved", { name: name(Number(id)) }),
     ),
     ...draft.added.map((seed) =>
-      t("modelBuilder.grid-editor.review.add", "Transformer added — #{{id}}, {{kva}} kVA", {
-        id: seed.gridResultId,
+      t("modelBuilder.grid-editor.review.add", "{{name}} added — {{kva}} kVA", {
+        name: name(seed.gridResultId),
         kva: seed.kva,
       }),
     ),
     ...draft.removed.map((id) => {
       const kva = kvaOf(id);
-      return t("modelBuilder.grid-editor.review.remove", "Transformer #{{id}} removed{{kva}}", {
-        id,
+      return t("modelBuilder.grid-editor.review.remove", "{{name}} removed{{kva}}", {
+        name: name(id),
         kva: kva === null ? "" : ` (${t("modelBuilder.grid-editor.kvaUnit", "{{kva}} kVA", { kva })})`,
       });
     }),
@@ -813,8 +1038,13 @@ const OverlayRegion: FC<{ data: Readonly<ModelData>; overlay: OverlayControl }> 
 };
 
 const Component: FC<ModuleViewProps> = ({ region, data, map, overlay, nodeId }) => {
-  // A node change drops what was collected here — this node's edits never leak onto another's map.
+  // A step change drops what was collected here — this node's edits never leak onto another's. Keyed on a real
+  // CHANGE, not the mount: the frame mounts a region only when it is shown (the overlay mounts on open), so a
+  // mount-time reset would wipe the edits the moment the user asks to review them.
+  const lastNode = useRef(nodeId);
   useEffect(() => {
+    if (lastNode.current === nodeId) return;
+    lastNode.current = nodeId;
     resetDraft();
     resetUi();
   }, [nodeId]);

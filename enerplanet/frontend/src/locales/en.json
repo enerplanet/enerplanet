@@ -3051,24 +3051,32 @@
         "remove": "Remove"
       },
       "hint": {
-        "reconnect": "Click buildings on the map to select them, then connect them to the transformer chosen here.",
+        "reconnect": "Select one or more buildings, then pick the transformer to connect them to.",
         "move": "Click a transformer on the map, then click where it should go.",
         "add": "Click on the map where the new transformer should stand.",
         "remove": "Click a transformer on the map to mark it for removal; click it again to keep it."
       },
+      "reconnect": {
+        "pickBuildings": "Click one or more buildings on the map to select them.",
+        "pickTransformer": "Now click the transformer they should be connected to.",
+        "continue": "Continue",
+        "back": "Back",
+        "apply": "Connect"
+      },
       "chosen": "{{count}} building(s) selected",
-      "target": "Connect selected buildings to",
-      "transformerOption": "#{{id}} — {{kva}} kVA",
-      "assign": "Connect {{count}} building(s)",
       "kva": "Transformer size",
       "kvaUnit": "{{kva}} kVA",
       "reset": "Discard",
       "reviewEdits": "Review edits",
       "review": {
-        "assign": "Building {{osm}} → transformer #{{target}}",
-        "move": "Transformer #{{id}} moved",
-        "add": "Transformer added — #{{id}}, {{kva}} kVA",
-        "remove": "Transformer #{{id}} removed{{kva}}"
+        "assign": "Building {{osm}} → {{target}}",
+        "move": "{{name}} moved",
+        "add": "{{name}} added — {{kva}} kVA",
+        "remove": "{{name}} removed{{kva}}"
+      },
+      "transformer": {
+        "generated": "#{{id}}",
+        "new": "New transformer {{n}}"
       }
     },
     "map-provider": {

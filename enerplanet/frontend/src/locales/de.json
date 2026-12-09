@@ -3073,24 +3073,32 @@
         "remove": "Entfernen"
       },
       "hint": {
-        "reconnect": "Klicke Gebäude auf der Karte an, um sie auszuwählen, und verbinde sie dann mit dem hier gewählten Transformator.",
+        "reconnect": "Wähle ein oder mehrere Gebäude aus und dann den Transformator, mit dem sie verbunden werden.",
         "move": "Klicke einen Transformator auf der Karte an und dann dorthin, wo er stehen soll.",
         "add": "Klicke auf der Karte dorthin, wo der neue Transformator stehen soll.",
         "remove": "Klicke einen Transformator auf der Karte an, um ihn zum Entfernen zu markieren; erneut klicken, um ihn zu behalten."
       },
+      "reconnect": {
+        "pickBuildings": "Klicke ein oder mehrere Gebäude auf der Karte an, um sie auszuwählen.",
+        "pickTransformer": "Klicke nun den Transformator an, mit dem sie verbunden werden sollen.",
+        "continue": "Weiter",
+        "back": "Zurück",
+        "apply": "Verbinden"
+      },
       "chosen": "{{count}} Gebäude ausgewählt",
-      "target": "Ausgewählte Gebäude verbinden mit",
-      "transformerOption": "#{{id}} — {{kva}} kVA",
-      "assign": "{{count}} Gebäude verbinden",
       "kva": "Transformatorengröße",
       "kvaUnit": "{{kva}} kVA",
       "reset": "Verwerfen",
       "reviewEdits": "Änderungen prüfen",
       "review": {
-        "assign": "Gebäude {{osm}} → Transformator #{{target}}",
-        "move": "Transformator #{{id}} verschoben",
-        "add": "Transformator hinzugefügt — #{{id}}, {{kva}} kVA",
-        "remove": "Transformator #{{id}} entfernt{{kva}}"
+        "assign": "Gebäude {{osm}} → {{target}}",
+        "move": "{{name}} verschoben",
+        "add": "{{name}} hinzugefügt — {{kva}} kVA",
+        "remove": "{{name}} entfernt{{kva}}"
+      },
+      "transformer": {
+        "generated": "#{{id}}",
+        "new": "Neuer Transformator {{n}}"
       }
     },
     "map-provider": {
