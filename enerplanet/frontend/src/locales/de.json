@@ -2372,7 +2372,7 @@
       "flags": {
         "modelbuilder": {
           "label": "Model Builder",
-          "description": "Modularer, workflow-getriebener Modell-Builder (ersetzt den Configurator)."
+          "description": "Modularer, workflow-getriebener Modell-Builder"
         }
       }
     },

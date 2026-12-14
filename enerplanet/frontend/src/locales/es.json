@@ -2350,7 +2350,7 @@
       "flags": {
         "modelbuilder": {
           "label": "Model Builder",
-          "description": "Model builder modular basado en flujos de trabajo (reemplaza el configurador)."
+          "description": "Model builder modular basado en flujos de trabajo."
         }
       }
     },
