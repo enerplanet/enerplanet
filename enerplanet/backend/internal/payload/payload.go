@@ -22,6 +22,10 @@ type CalculationPayload struct {
 	StartDate              string                 `json:"start_date"`
 	EndDate                string                 `json:"end_date"`
 	Resolution             int                    `json:"resolution"`
+	// AggregationResolution is the model's SOLVE step in minutes (resolved from
+	// config.aggregationResolution), or 0 for none. The base Resolution stays
+	// hourly; this only coarsens the MEME solve (experiment.time_aggregation).
+	AggregationResolution  int                    `json:"aggregation_resolution,omitempty"`
 	Mode                   string                 `json:"mode,omitempty"`
 	EnergyVectors          []string               `json:"energy_vectors,omitempty"`
 	CustomDemandTimeSeries []interface{}          `json:"custom_demand_time_series,omitempty"`
@@ -64,6 +68,7 @@ func BuildCalculationPayload(model *models.Model) (interface{}, error) {
 	var configMap map[string]interface{}
 	if len(model.Config) > 0 && json.Unmarshal(model.Config, &configMap) == nil {
 		payload.Mode = runMode(configMap)
+		payload.AggregationResolution = aggregationResolution(configMap, model.FromDate, model.ToDate)
 		// Extract energy vectors from config (default: ["electricity"])
 		if vectors, ok := configMap["energyVectors"].([]interface{}); ok {
 			for _, v := range vectors {
@@ -78,6 +83,9 @@ func BuildCalculationPayload(model *models.Model) (interface{}, error) {
 			}
 			return buildPylovoPayload(payload, configMap, sessionID), nil
 		}
+	} else {
+		// No (or unparseable) config: the model still gets the auto default.
+		payload.AggregationResolution = autoResolution(spanMinutes(model.FromDate, model.ToDate))
 	}
 
 	// Default to electricity-only if not specified
@@ -122,6 +130,65 @@ func getResolution(model *models.Model) int {
 		return *model.Resolution
 	}
 	return 60
+}
+
+// The solve-resolution ladder, in minutes, and the step-count cap `auto` stays
+// under. A finer rung is used while the step count fits; 60 means "no
+// aggregation" (the base axis is already hourly). Both 480 and 1440 divide a
+// day, so a rung is never a partial step.
+var aggregationLadder = []int{60, 480, 1440}
+
+// autoStepCap is the upper limit on calculation steps `auto` will allow. A
+// full-year model lands on 1440 (365 steps), a quarter on 480 (268), and a
+// model of ~3 weeks or shorter stays hourly.
+const autoStepCap = 500
+
+// spanMinutes is a model's duration in minutes, from the first day 00:00 to the
+// last day 00:00 (the same span the run's calendar uses).
+func spanMinutes(from, to time.Time) int {
+	d := int(to.Sub(from).Minutes())
+	if d < 0 {
+		return 0
+	}
+	return d
+}
+
+// stepsAt is the number of steps a span becomes at step minutes, MEME's
+// convention (floor(span/step)+1).
+func stepsAt(span, step int) int {
+	if step <= 0 {
+		return 1 << 30
+	}
+	return span/step + 1
+}
+
+// autoResolution picks the finest ladder rung whose step count stays within the
+// cap, falling back to the coarsest rung for a span too long even for it.
+func autoResolution(span int) int {
+	for _, step := range aggregationLadder {
+		if stepsAt(span, step) <= autoStepCap {
+			return step
+		}
+	}
+	return aggregationLadder[len(aggregationLadder)-1]
+}
+
+// aggregationResolution resolves the model's solve step from
+// config.aggregationResolution: an explicit token ("1h"/"8h"/"24h"), or "auto"
+// (also the default for an absent/unknown token) computed from the model's
+// duration. 60 means no aggregation.
+func aggregationResolution(configMap map[string]interface{}, from, to time.Time) int {
+	span := spanMinutes(from, to)
+	switch token, _ := configMap["aggregationResolution"].(string); token {
+	case "1h":
+		return 60
+	case "8h":
+		return 480
+	case "24h":
+		return 1440
+	default: // "auto", "", or unknown
+		return autoResolution(span)
+	}
 }
 
 func derefOrEmpty(s *string) string {
