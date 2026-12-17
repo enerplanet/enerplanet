@@ -36,10 +36,7 @@ const RESOLUTION = 60;
 /** The solve resolution the user picks; `auto` scales to the period. Saved as `config.aggregationResolution`. */
 export const DEFAULT_AGGREGATION_RESOLUTION: AggregationResolution = "auto";
 
-/**
- * The solve-resolution choices, in order. `label` is a literal i18n key (never a
- * template, so the i18n scanner still sees these keys).
- */
+/** The solve-resolution choices; `label` is a literal i18n key (the scanner needs literals). */
 export const AGGREGATION_OPTIONS = [
   { value: "auto", label: "modelBuilder.model-start.resolution.auto" },
   { value: "1h", label: "modelBuilder.model-start.resolution.h1" },

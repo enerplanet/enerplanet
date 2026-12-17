@@ -46,8 +46,7 @@ func TestWithTimeAggregation_createsExperimentWhenAbsent(t *testing.T) {
 	assert.Contains(t, string(out), `"24H"`)
 }
 
-// The spine: a real T1K-translated job (not a synthetic one) gains the
-// aggregation while keeping the mapping's own experiment fields.
+// A real T1K-translated job gains the aggregation while keeping the mapping's own fields.
 func TestWithTimeAggregation_onTranslatedJob(t *testing.T) {
 	translated, err := TranslatePayload(elOnlyPayload())
 	require.NoError(t, err)

@@ -22,9 +22,7 @@ type CalculationPayload struct {
 	StartDate              string                 `json:"start_date"`
 	EndDate                string                 `json:"end_date"`
 	Resolution             int                    `json:"resolution"`
-	// AggregationResolution is the model's SOLVE step in minutes (resolved from
-	// config.aggregationResolution), or 0 for none. The base Resolution stays
-	// hourly; this only coarsens the MEME solve (experiment.time_aggregation).
+	// The model's SOLVE step in minutes (0 = none); the base Resolution stays hourly.
 	AggregationResolution  int                    `json:"aggregation_resolution,omitempty"`
 	Mode                   string                 `json:"mode,omitempty"`
 	EnergyVectors          []string               `json:"energy_vectors,omitempty"`
@@ -132,19 +130,13 @@ func getResolution(model *models.Model) int {
 	return 60
 }
 
-// The solve-resolution ladder, in minutes, and the step-count cap `auto` stays
-// under. A finer rung is used while the step count fits; 60 means "no
-// aggregation" (the base axis is already hourly). Both 480 and 1440 divide a
-// day, so a rung is never a partial step.
+// The solve-resolution ladder in minutes; 60 means no aggregation.
 var aggregationLadder = []int{60, 480, 1440}
 
-// autoStepCap is the upper limit on calculation steps `auto` will allow. A
-// full-year model lands on 1440 (365 steps), a quarter on 480 (268), and a
-// model of ~3 weeks or shorter stays hourly.
+// autoStepCap bounds the step count auto will accept.
 const autoStepCap = 500
 
-// spanMinutes is a model's duration in minutes, from the first day 00:00 to the
-// last day 00:00 (the same span the run's calendar uses).
+// spanMinutes is a model's duration in minutes, first day 00:00 to last day 00:00.
 func spanMinutes(from, to time.Time) int {
 	d := int(to.Sub(from).Minutes())
 	if d < 0 {
@@ -153,8 +145,7 @@ func spanMinutes(from, to time.Time) int {
 	return d
 }
 
-// stepsAt is the number of steps a span becomes at step minutes, MEME's
-// convention (floor(span/step)+1).
+// stepsAt is the number of steps a span becomes at step minutes.
 func stepsAt(span, step int) int {
 	if step <= 0 {
 		return 1 << 30
@@ -162,8 +153,7 @@ func stepsAt(span, step int) int {
 	return span/step + 1
 }
 
-// autoResolution picks the finest ladder rung whose step count stays within the
-// cap, falling back to the coarsest rung for a span too long even for it.
+// autoResolution picks the finest rung within autoStepCap, else the coarsest.
 func autoResolution(span int) int {
 	for _, step := range aggregationLadder {
 		if stepsAt(span, step) <= autoStepCap {
@@ -173,10 +163,8 @@ func autoResolution(span int) int {
 	return aggregationLadder[len(aggregationLadder)-1]
 }
 
-// aggregationResolution resolves the model's solve step from
-// config.aggregationResolution: an explicit token ("1h"/"8h"/"24h"), or "auto"
-// (also the default for an absent/unknown token) computed from the model's
-// duration. 60 means no aggregation.
+// aggregationResolution resolves config.aggregationResolution to minutes: an
+// explicit token, or auto (the default) from the model's duration.
 func aggregationResolution(configMap map[string]interface{}, from, to time.Time) int {
 	span := spanMinutes(from, to)
 	switch token, _ := configMap["aggregationResolution"].(string); token {

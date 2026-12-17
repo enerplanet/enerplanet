@@ -24,8 +24,7 @@ const (
 	fileResultsCarrierCon    = "results_carrier_con.csv"
 	dateFormatSpace          = "2006-01-02 15:04:05"
 	dateFormatT              = "2006-01-02T15:04:05"
-	// A model resampled to a daily (24H) step has its snapshot calendar emitted as
-	// bare dates (no time component), so the timestep must parse without one.
+	// A daily (24H) resample dates its snapshots without a time component.
 	dateOnlyFormat = "2006-01-02"
 	logParsingFmt            = "Parsing %s..."
 )
@@ -1150,11 +1149,7 @@ func parseBusHeader(header []string) []busInfo {
 	return buses
 }
 
-// parseTimestampFromRow parses a CSV row's leading timestamp. It delegates to
-// parseTimestamp so every accepted layout (RFC3339, space/T-separated datetimes
-// AND the bare date a daily resample emits) is accepted on this path too —
-// otherwise a coarse-resolution model parses no rows here while its
-// line-loading table (a different path) still fills.
+// parseTimestampFromRow parses a row's leading timestamp, sharing parseTimestamp's layouts.
 func parseTimestampFromRow(row []string) (time.Time, bool) {
 	if len(row) == 0 {
 		return time.Time{}, false

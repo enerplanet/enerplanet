@@ -569,10 +569,8 @@ const BuilderFrame: React.FC<{ workflow: Workflow }> = ({ workflow }) => {
     });
   }, [gateway, mode.kind, session.store, storeVersion, workflow, t]);
 
-  // The module's own answer, when it publishes one: the readiness channel, subscribed so a change reaches this
-  // render without the frame having computed anything. A module that publishes nothing simply reads as undefined.
-  // It is called HERE, above the early returns below: a hook after them runs on only some renders, so opening a
-  // saved model (loading true -> false) rendered more hooks than the previous pass and React crashed the frame.
+  // The module's readiness channel, subscribed here so a change reaches this render. Kept above the early
+  // returns below: a hook after them runs on only some renders and crashes the frame.
   useSyncExternalStore(subscribeContinueReady, continueReadyVersion);
 
   /** Both branches get the same bar: with no node to show, the session still exists and can still be saved. */

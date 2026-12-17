@@ -9,8 +9,7 @@ import (
 
 func day(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC) }
 
-// The auto ladder: a ~3-week model stays hourly, a quarter goes 8h, a year goes
-// daily — the boundaries the issue pins.
+// The auto ladder: ~3 weeks hourly, a quarter 8h, a year daily.
 func TestAutoResolution(t *testing.T) {
 	cases := []struct {
 		name string

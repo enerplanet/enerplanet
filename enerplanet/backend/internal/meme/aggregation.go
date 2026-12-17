@@ -5,17 +5,9 @@ import (
 	"fmt"
 )
 
-// WithTimeAggregation sets experiment.time_aggregation on a translated MEME job
-// so the solve runs on a coarser step (minutes) than the hourly input, via
-// MEME's resample. The model's time axis and inline series stay hourly; only
-// the solve is aggregated.
-//
-// Only the Calliope targets support time_aggregation (PyPSA rejects it), so the
-// caller must apply this on the Calliope leg only. A step of 60 or less is a
-// no-op: the base axis is already hourly, so the job is returned unchanged.
-//
-// The value is merged into the job's existing experiment object, so the T1K
-// mapping's other experiment fields (mode, objective, solver) are preserved.
+// WithTimeAggregation resamples the solve to a coarser step (minutes) while the
+// input axis and series stay hourly. A step of 60 or less is a no-op, and the
+// caller must apply it on the Calliope leg only: PyPSA rejects time_aggregation.
 func WithTimeAggregation(job []byte, minutes int) ([]byte, error) {
 	if minutes <= 60 {
 		return job, nil
@@ -53,8 +45,7 @@ func WithTimeAggregation(job []byte, minutes int) ([]byte, error) {
 	return out, nil
 }
 
-// pandasFrequency renders a step length in minutes as the pandas frequency
-// string MEME expects (e.g. 480 -> "8H").
+// pandasFrequency renders minutes as the pandas frequency MEME expects (480 -> "8H").
 func pandasFrequency(minutes int) string {
 	if minutes%60 == 0 {
 		return fmt.Sprintf("%dH", minutes/60)

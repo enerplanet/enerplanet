@@ -223,8 +223,7 @@ func HandleDispatchMeme(
 	if err != nil {
 		return fmt.Errorf("translate payload to MEME job for model %d: %w", p.ModelID, err)
 	}
-	// Aggregate the solve to the model's chosen step (Calliope only: PyPSA
-	// rejects time_aggregation). The base axis and inline series stay hourly.
+	// Aggregate the solve to the chosen step (Calliope only).
 	jobBytes, err := meme.WithTimeAggregation(translated.Job, aggMinutes)
 	if err != nil {
 		return fmt.Errorf("apply time aggregation to MEME job for model %d: %w", p.ModelID, err)
