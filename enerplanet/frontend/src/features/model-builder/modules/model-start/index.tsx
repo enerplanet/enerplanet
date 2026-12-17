@@ -10,6 +10,7 @@ import {
   clearContinueReady,
   defineModule,
   setContinueReady,
+  type AggregationResolution,
   type BuilderModule,
   type ModelData,
   type ModuleCtx,
@@ -31,6 +32,17 @@ export { hold } from "./draft";
 
 /** The model's resolution in minutes — fixed at 60; any other value is replaced on save. */
 const RESOLUTION = 60;
+
+/** The solve resolution the user picks; `auto` scales to the period. Saved as `config.aggregationResolution`. */
+export const DEFAULT_AGGREGATION_RESOLUTION: AggregationResolution = "auto";
+
+/** The solve-resolution choices; `label` is a literal i18n key (the scanner needs literals). */
+export const AGGREGATION_OPTIONS = [
+  { value: "auto", label: "modelBuilder.model-start.resolution.auto" },
+  { value: "1h", label: "modelBuilder.model-start.resolution.h1" },
+  { value: "8h", label: "modelBuilder.model-start.resolution.h8" },
+  { value: "24h", label: "modelBuilder.model-start.resolution.h24" },
+] as const satisfies readonly { value: AggregationResolution; label: string }[];
 
 // Re-exported so the frame subscribes to the region list through the module's entry, never by reaching into its
 // files: the frame installs the source and draws the availability base layer from the same list this step picks in.
@@ -199,6 +211,7 @@ const module = defineModule({
     { port: "fromDate" },
     { port: "toDate" },
     { port: "resolution" },
+    { port: "aggregationResolution" },
     { port: "region" },
     { port: "workspaceId" },
     { port: "userId" },
@@ -206,7 +219,7 @@ const module = defineModule({
     { port: "mode" },
     { port: "electricityPrices" },
   ],
-  produces: ["modelName", "fromDate", "toDate", "resolution", "region", "cookingCarrier", "mode", "electricityPrices"],
+  produces: ["modelName", "fromDate", "toDate", "resolution", "aggregationResolution", "region", "cookingCarrier", "mode", "electricityPrices"],
 
   // Nothing feeds this module, so nothing can invalidate its work.
   affect: {},
@@ -241,6 +254,15 @@ const module = defineModule({
     // 60 is the only supported step; written only when it differs, so an untouched form stays a zero-diff run.
     const resolution = ctx.read("resolution");
     if (resolution !== RESOLUTION) proposed.resolution = RESOLUTION;
+
+    // The solve resolution: a collected choice wins; otherwise the default seeds an empty port.
+    const chosenAgg = collected.aggregationResolution;
+    const currentAgg = ctx.read("aggregationResolution");
+    if (chosenAgg !== undefined) {
+      if (chosenAgg !== currentAgg) proposed.aggregationResolution = chosenAgg;
+    } else if (currentAgg === undefined) {
+      proposed.aggregationResolution = DEFAULT_AGGREGATION_RESOLUTION;
+    }
 
     if (collected.region !== undefined) {
       ctx.read("region");
@@ -419,6 +441,36 @@ const Component: React.FC<ModuleViewProps> = ({ region, data, nodeId, map }) => 
             {t("modelBuilder.model-start.period.test")}
           </button>
         </div>
+      </div>
+
+      <div className="shrink-0 space-y-2">
+        <p className="text-sm text-muted-foreground">{t("modelBuilder.model-start.resolution.label")}</p>
+        <div
+          className="flex flex-wrap gap-1"
+          role="group"
+          aria-label={t("modelBuilder.model-start.resolution.label")}
+        >
+          {AGGREGATION_OPTIONS.map((option) => {
+            // Reads the draft laid over the store, so an uncommitted pick highlights at once.
+            const chosen = (pending.aggregationResolution ?? DEFAULT_AGGREGATION_RESOLUTION) === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={chosen}
+                onClick={() => hold(nodeId, { aggregationResolution: option.value })}
+                className={`h-7 cursor-pointer rounded-md border border-border px-2 text-xs font-medium transition-colors ${
+                  chosen
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {t(option.label)}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">{t("modelBuilder.model-start.resolution.hint")}</p>
       </div>
 
       <div className="shrink-0 space-y-2">

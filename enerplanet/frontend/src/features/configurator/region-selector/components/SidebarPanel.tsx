@@ -31,7 +31,7 @@ import { AdvancedParametersDrawer } from "../AdvancedParametersDrawer";
 import { TechnologyDrawer } from "./TechnologyDrawer";
 import { getDefaultAdvancedParameters } from "@/features/configurator/constants/area-select-params";
 import { useConfiguratorModeStore } from "@/features/configurator/store/configuratorModeStore";
-import { selectGridStale, useModelStore, type RunMode } from "@/features/configurator/store/modelStore";
+import { selectGridStale, useModelStore, type AggregationResolution, type RunMode } from "@/features/configurator/store/modelStore";
 import type { OperateIssue } from "@/features/configurator/hooks/useOperateSizes";
 import { TextInfoIcon } from "@/components/ui/InfoTooltip";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -485,18 +485,16 @@ export const SidebarPanel: FC<SidebarPanelProps> = ({
           )}
           {yearToCheck !== null && <YearCheckNote year={yearToCheck} onKeep={keepYear} />}
           <SettingsBox>
-                      {/* Only 60-minute steps are offered: a 30-minute resolution made no
-                measurable difference for EnerPlanET models, so the option was removed.
-                To offer it again, add it to the options array below (e.g.
-                { value: "30", label: "30 min" }) and drop the disabled/Coming Soon
-                styling once it actually runs. */}
             <SettingRow label={t("simulation.resolution")} hint={t("simulation.resolutionHint")} dataTour="resolution">
-              <SegmentedControl
+              <SegmentedControl<AggregationResolution>
                 aria-label={t("simulation.resolution")}
-                value={String(state.resolution)}
-                onChange={(value) => actions.setResolution(Number(value))}
+                value={state.aggregationResolution}
+                onChange={actions.setAggregationResolution}
                 options={[
-                  { value: "60", label: "60 min" },
+                  { value: "auto", label: t("simulation.resolutionOptions.auto") },
+                  { value: "1h", label: t("simulation.resolutionOptions.h1") },
+                  { value: "8h", label: t("simulation.resolutionOptions.h8") },
+                  { value: "24h", label: t("simulation.resolutionOptions.h24") },
                 ]}
               />
             </SettingRow>

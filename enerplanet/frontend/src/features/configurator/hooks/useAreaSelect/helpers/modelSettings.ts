@@ -1,4 +1,4 @@
-import type { CookingCarrier, ElectricityPrices, RunMode } from "@/features/configurator/store/modelStore";
+import type { AggregationResolution, CookingCarrier, ElectricityPrices, RunMode } from "@/features/configurator/store/modelStore";
 import { sameWeather, weatherFromConfig, type WeatherSettings } from "./weatherSettings";
 
 /** A saved model's settings as loaded, before any edit. */
@@ -16,6 +16,7 @@ export interface ModelSettings {
     fromDate: string;
     toDate: string;
     resolution: number;
+    aggregationResolution: AggregationResolution;
     cookingCarrier: CookingCarrier;
     runMode: RunMode;
     weather: WeatherSettings;
@@ -23,6 +24,12 @@ export interface ModelSettings {
 }
 
 const priceOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** The solve resolution from config.aggregationResolution; "auto" when absent or unknown. */
+export function aggregationFromConfig(config: Record<string, unknown> | null | undefined): AggregationResolution {
+    const v = config?.aggregationResolution;
+    return v === "1h" || v === "8h" || v === "24h" ? v : "auto";
+}
 
 /** The model's own grid prices from config.electricity_prices; null where the country default applies. */
 export function pricesFromConfig(config: Record<string, unknown> | null | undefined): ElectricityPrices {
@@ -39,6 +46,7 @@ export function settingsChanged(loaded: LoadedModelSettings, current: ModelSetti
         || current.fromDate !== loaded.from_date
         || current.toDate !== loaded.to_date
         || current.resolution !== loaded.resolution
+        || current.aggregationResolution !== aggregationFromConfig(loaded.config)
         || current.cookingCarrier !== loadedCooking
         || current.runMode !== loadedMode
         || current.electricityPrices.import_ct_per_kwh !== loadedPrices.import_ct_per_kwh

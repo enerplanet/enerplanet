@@ -22,6 +22,8 @@ type CalculationPayload struct {
 	StartDate              string                 `json:"start_date"`
 	EndDate                string                 `json:"end_date"`
 	Resolution             int                    `json:"resolution"`
+	// The model's SOLVE step in minutes (0 = none); the base Resolution stays hourly.
+	AggregationResolution  int                    `json:"aggregation_resolution,omitempty"`
 	Mode                   string                 `json:"mode,omitempty"`
 	EnergyVectors          []string               `json:"energy_vectors,omitempty"`
 	CustomDemandTimeSeries []interface{}          `json:"custom_demand_time_series,omitempty"`
@@ -64,6 +66,7 @@ func BuildCalculationPayload(model *models.Model) (interface{}, error) {
 	var configMap map[string]interface{}
 	if len(model.Config) > 0 && json.Unmarshal(model.Config, &configMap) == nil {
 		payload.Mode = runMode(configMap)
+		payload.AggregationResolution = aggregationResolution(configMap, model.FromDate, model.ToDate)
 		// Extract energy vectors from config (default: ["electricity"])
 		if vectors, ok := configMap["energyVectors"].([]interface{}); ok {
 			for _, v := range vectors {
@@ -78,6 +81,9 @@ func BuildCalculationPayload(model *models.Model) (interface{}, error) {
 			}
 			return buildPylovoPayload(payload, configMap, sessionID), nil
 		}
+	} else {
+		// No (or unparseable) config: the model still gets the auto default.
+		payload.AggregationResolution = autoResolution(spanMinutes(model.FromDate, model.ToDate))
 	}
 
 	// Default to electricity-only if not specified
@@ -122,6 +128,51 @@ func getResolution(model *models.Model) int {
 		return *model.Resolution
 	}
 	return 60
+}
+
+// dayMinutes is a day in minutes, the unit auto's span thresholds are read in.
+const dayMinutes = 24 * 60
+
+// spanMinutes is a model's duration in minutes, first day 00:00 to last day 00:00.
+func spanMinutes(from, to time.Time) int {
+	d := int(to.Sub(from).Minutes())
+	if d < 0 {
+		return 0
+	}
+	return d
+}
+
+// autoResolution picks the step from the model's span: a quarter or less solves
+// hourly, anything short of a year goes 8h, and a year or more daily.
+//
+// It is a span rule, not a step-count cap: the ladder's 1h -> 8h gap spans 8x in
+// duration while a quarter -> year is only ~4x, so no single cap both keeps a
+// quarter hourly and sends a year to daily.
+func autoResolution(span int) int {
+	switch {
+	case span <= 92*dayMinutes: // the longest quarter, Jul-Sep, is 92 days
+		return 60
+	case span < 364*dayMinutes: // a year, 1 Jan - 31 Dec, is a 364-day span
+		return 480
+	default:
+		return 1440
+	}
+}
+
+// aggregationResolution resolves config.aggregationResolution to minutes: an
+// explicit token, or auto (the default) from the model's duration.
+func aggregationResolution(configMap map[string]interface{}, from, to time.Time) int {
+	span := spanMinutes(from, to)
+	switch token, _ := configMap["aggregationResolution"].(string); token {
+	case "1h":
+		return 60
+	case "8h":
+		return 480
+	case "24h":
+		return 1440
+	default: // "auto", "", or unknown
+		return autoResolution(span)
+	}
 }
 
 func derefOrEmpty(s *string) string {

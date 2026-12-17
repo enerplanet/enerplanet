@@ -158,6 +158,7 @@ describe("the Call A payload is the legacy payload", () => {
       cookingCarrier: "gas",
       mode: "operate",
       electricityPrices: { import_ct_per_kwh: 34, export_ct_per_kwh: null },
+      aggregationResolution: "8h",
     });
 
     // Verbatim, including the legacy's own inconsistency: `mode` lowercase, `electricity_prices` snake_case
@@ -165,6 +166,8 @@ describe("the Call A payload is the legacy payload", () => {
     expect(config.cookingCarrier).toBe("gas");
     expect(config.mode).toBe("operate");
     expect(config.electricity_prices).toEqual({ import_ct_per_kwh: 34, export_ct_per_kwh: null });
+    // The solve resolution, resolved to minutes by the backend (see `payload.aggregationResolution`).
+    expect(config.aggregationResolution).toBe("8h");
     expect(config.site).toBeUndefined();
   });
 
@@ -176,6 +179,7 @@ describe("the Call A payload is the legacy payload", () => {
     expect(config.cookingCarrier).toBeUndefined();
     expect(config.mode).toBeUndefined();
     expect(config.electricity_prices).toBeUndefined();
+    expect(config.aggregationResolution).toBeUndefined();
   });
 
   it("writes the legacy pypsa defaults, and honours pypsa_enabled false", () => {

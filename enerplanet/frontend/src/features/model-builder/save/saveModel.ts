@@ -28,6 +28,10 @@ function settingsKeys(data: Readonly<ModelData>): Record<string, unknown> {
     ...(data.cookingCarrier === undefined ? {} : { cookingCarrier: data.cookingCarrier }),
     ...(data.mode === undefined ? {} : { mode: data.mode }),
     ...(data.electricityPrices === undefined ? {} : { electricity_prices: data.electricityPrices }),
+    // The solve resolution; the backend resolves `auto` to minutes from the dates.
+    ...(data.aggregationResolution === undefined
+      ? {}
+      : { aggregationResolution: data.aggregationResolution }),
   };
 }
 

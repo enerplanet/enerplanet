@@ -1,3 +1,5 @@
+import type { AggregationResolution } from "@/features/configurator/store/modelStore";
+
 export interface AdvancedParameterOption {
 	value: string;
 	label: string;
@@ -118,6 +120,7 @@ export interface AreaSelectState {
 	fromDate: string;
 	toDate: string;
 	resolution: number;
+	aggregationResolution: AggregationResolution;
 	isSaving: boolean;
 	isLoadingModel: boolean;
 	showAreaSelectTour: boolean;
@@ -139,6 +142,7 @@ export interface AreaSelectState {
 export interface AreaSelectActions {
 	setModelName: (name: string) => void;
 	setResolution: (resolution: number) => void;
+	setAggregationResolution: (resolution: AggregationResolution) => void;
 	handleUpdateRange: (range: { start: any; end: any }) => void;
 	setShowAreaSelectTour: (show: boolean) => void;
 	handleTourComplete: () => void;

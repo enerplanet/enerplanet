@@ -173,7 +173,9 @@ func HandleDispatchMeme(
 		return err
 	}
 	var prices *gridPrices
+	aggMinutes := 0
 	if calc, ok := built.(payload.CalculationPayload); ok {
+		aggMinutes = calc.AggregationResolution
 		covered := dropFurtherWayDemand(calc.Topology, ways.further)
 		if n := dropUnheatedHeat(calc.Topology, ways.notHeated); n > 0 {
 			log.Warnf("model %d: removed the heat technology of %d buildings that are not heated", p.ModelID, n)
@@ -221,7 +223,15 @@ func HandleDispatchMeme(
 	if err != nil {
 		return fmt.Errorf("translate payload to MEME job for model %d: %w", p.ModelID, err)
 	}
-	if err := checkMemeSize(translated.Job, maxMemoryMB); err != nil {
+	// Aggregate the solve to the chosen step (Calliope only).
+	jobBytes, err := meme.WithTimeAggregation(translated.Job, aggMinutes)
+	if err != nil {
+		return fmt.Errorf("apply time aggregation to MEME job for model %d: %w", p.ModelID, err)
+	}
+	if aggMinutes > 60 {
+		log.Infof("model %d: solve aggregated to %d-minute steps", p.ModelID, aggMinutes)
+	}
+	if err := checkMemeSize(jobBytes, maxMemoryMB); err != nil {
 		return modelstore.ServiceFailed(modelstore.ServiceMemeSize, fmt.Errorf("model %d: %w", p.ModelID, err))
 	}
 
@@ -229,7 +239,7 @@ func HandleDispatchMeme(
 	//    fresh submit with a run-scoped Idempotency-Key (guarantees a NEW job);
 	//    a still-alive (running) run -> resume by id, never resubmit.
 	var memeJob any
-	if err := json.Unmarshal(translated.Job, &memeJob); err != nil {
+	if err := json.Unmarshal(jobBytes, &memeJob); err != nil {
 		return fmt.Errorf("decode translated MEME job for model %d: %w", p.ModelID, err)
 	}
 

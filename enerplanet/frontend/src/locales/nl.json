@@ -1291,8 +1291,14 @@
     "simulationPeriod": "Simulatieperiode",
     "duration": "Duur",
     "days": "dagen",
-    "resolution": "Resolutie (minuten)",
-    "resolutionHint": "Tijdsinterval voor berekeningsresolutie",
+    "resolution": "Resolutie",
+    "resolutionHint": "Auto kiest de stap op basis van de periodelengte. Een grovere stap rekent sneller; vraag en weer blijven per uur.",
+    "resolutionOptions": {
+      "auto": "Auto",
+      "h1": "1 h",
+      "h8": "8 h",
+      "h24": "24 h"
+    },
     "technologies": "Technologieën",
     "prepare3d": {
       "pending": "Wachten op het voorbereiden van 3D-gebouwgegevens voor dit gebied...",
@@ -3074,6 +3080,14 @@
         "q2": "K2",
         "q3": "K3",
         "q4": "K4"
+      },
+      "resolution": {
+        "label": "Resolutie",
+        "auto": "Auto",
+        "h1": "1 h",
+        "h8": "8 h",
+        "h24": "24 h",
+        "hint": "Auto kiest de stap op basis van de periodelengte. Een grovere stap rekent sneller; vraag en weer blijven per uur."
       },
       "regionLabel": "Regio",
       "regionNone": "kies een regio",

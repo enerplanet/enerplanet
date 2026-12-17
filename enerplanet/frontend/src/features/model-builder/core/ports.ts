@@ -82,6 +82,9 @@ export type CookingCarrier = "electric" | "gas";
 /** How the model is run: `plan` optimises the dispatch, `operate` runs it. Saved as `config.mode`. */
 export type RunMode = "plan" | "operate";
 
+/** The model's SOLVE resolution; `auto` scales to the period. Saved as `config.aggregationResolution`. */
+export type AggregationResolution = "auto" | "1h" | "8h" | "24h";
+
 /** Import and export prices in ct/kWh, or `null` for "no own price" (the legacy's `NO_OWN_PRICES`). */
 export interface ElectricityPrices {
   import_ct_per_kwh: number | null;
@@ -170,6 +173,8 @@ export interface ModelData {
   fromDate?: string;
   toDate?: string;
   resolution?: number;
+  /** The solve resolution; `auto` (default) scales to the period. Saved as `config.aggregationResolution`. */
+  aggregationResolution?: AggregationResolution;
   workspaceId?: number;
   userId?: string;
   /**
