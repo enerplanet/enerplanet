@@ -1557,8 +1557,14 @@
     "simulationPeriod": "Período de simulación",
     "duration": "Duración",
     "days": "días",
-    "resolution": "Resolución (minutos)",
-    "resolutionHint": "Intervalo de tiempo para la resolución del cálculo",
+    "resolution": "Resolución",
+    "resolutionHint": "Auto elige el paso según la duración del periodo. Un paso más grueso calcula más rápido; la demanda y el clima siguen siendo horarios.",
+    "resolutionOptions": {
+      "auto": "Auto",
+      "h1": "1 h",
+      "h8": "8 h",
+      "h24": "24 h"
+    },
     "technologies": "Tecnologías",
     "prepare3d": {
       "pending": "Esperando para preparar los datos 3D de edificios de esta zona...",
@@ -3075,6 +3081,14 @@
         "q2": "T2",
         "q3": "T3",
         "q4": "T4"
+      },
+      "resolution": {
+        "label": "Resolución",
+        "auto": "Auto",
+        "h1": "1 h",
+        "h8": "8 h",
+        "h24": "24 h",
+        "hint": "Auto elige el paso según la duración del periodo. Un paso más grueso calcula más rápido; la demanda y el clima siguen siendo horarios."
       },
       "regionLabel": "Región",
       "regionNone": "elegir una región",

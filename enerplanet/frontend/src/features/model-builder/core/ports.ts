@@ -82,6 +82,14 @@ export type CookingCarrier = "electric" | "gas";
 /** How the model is run: `plan` optimises the dispatch, `operate` runs it. Saved as `config.mode`. */
 export type RunMode = "plan" | "operate";
 
+/**
+ * The model's SOLVE resolution. `auto` scales it to the assessment period so the
+ * step count stays bounded; `1h` keeps the base hourly axis. BuEM demand and PV
+ * profiles always stay hourly — only the solve is aggregated. Saved as
+ * `config.aggregationResolution` and resolved to minutes by the backend.
+ */
+export type AggregationResolution = "auto" | "1h" | "8h" | "24h";
+
 /** Import and export prices in ct/kWh, or `null` for "no own price" (the legacy's `NO_OWN_PRICES`). */
 export interface ElectricityPrices {
   import_ct_per_kwh: number | null;
@@ -170,6 +178,12 @@ export interface ModelData {
   fromDate?: string;
   toDate?: string;
   resolution?: number;
+  /**
+   * The model's solve resolution. `auto` (the default) scales the step to the
+   * assessment period; the input series stay hourly either way. The legacy saves
+   * it as `config.aggregationResolution`.
+   */
+  aggregationResolution?: AggregationResolution;
   workspaceId?: number;
   userId?: string;
   /**

@@ -8,6 +8,7 @@ import {
   type RegionRef,
 } from "@model-builder/core";
 import modelStart, {
+  DEFAULT_AGGREGATION_RESOLUTION,
   DEFAULT_COOKING_CARRIER,
   DEFAULT_RUN_MODE,
   NO_OWN_PRICES,
@@ -74,6 +75,7 @@ describe("model-start's declaration", () => {
     const declared = modelStart.module.params.map((param) => param.port);
 
     expect([...declared].sort()).toEqual([
+      "aggregationResolution",
       "cookingCarrier",
       "electricityPrices",
       "fromDate",
@@ -111,6 +113,7 @@ describe("model-start's behaviour", () => {
 
     expect(store.log).toHaveLength(1);
     expect(store.log[0].primary.map((op) => op.path).sort()).toEqual([
+      "/aggregationResolution",
       "/cookingCarrier",
       "/electricityPrices",
       "/fromDate",
@@ -164,6 +167,7 @@ describe("model-start's behaviour", () => {
       modelName: NAME.trim(),
       // 60 is the one resolution this module accepts, so the store is corrected.
       resolution: 60,
+      aggregationResolution: DEFAULT_AGGREGATION_RESOLUTION,
       cookingCarrier: DEFAULT_COOKING_CARRIER,
       mode: DEFAULT_RUN_MODE,
       electricityPrices: NO_OWN_PRICES,

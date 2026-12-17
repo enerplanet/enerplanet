@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { hasUnsavedChanges, pricesFromConfig, settingsChanged, type LoadedModelSettings, type ModelSettings } from "./modelSettings";
 
 const loaded: LoadedModelSettings = { title: "Loenen", from_date: "2018-01-01", to_date: "2018-12-31", resolution: 60, config: {} };
-const current: ModelSettings = { title: "Loenen", fromDate: "2018-01-01", toDate: "2018-12-31", resolution: 60, cookingCarrier: "electric", runMode: "plan", weather: { provider: null, choice: "p50" }, electricityPrices: { import_ct_per_kwh: null, export_ct_per_kwh: null } };
+const current: ModelSettings = { title: "Loenen", fromDate: "2018-01-01", toDate: "2018-12-31", resolution: 60, aggregationResolution: "auto", cookingCarrier: "electric", runMode: "plan", weather: { provider: null, choice: "p50" }, electricityPrices: { import_ct_per_kwh: null, export_ct_per_kwh: null } };
 
 describe("settingsChanged", () => {
   it("reads a model saved without cooking or mode as electric and plan", () => {
@@ -34,6 +34,13 @@ describe("settingsChanged", () => {
     expect(settingsChanged(loaded, { ...current, title: "Loenen 2" })).toBe(true);
     expect(settingsChanged(loaded, { ...current, toDate: "2018-06-30" })).toBe(true);
     expect(settingsChanged(loaded, { ...current, resolution: 15 })).toBe(true);
+  });
+
+  it("counts a changed solve resolution, but not a model saved without one", () => {
+    expect(settingsChanged(loaded, { ...current, aggregationResolution: "8h" })).toBe(true);
+    // Absent in the saved config counts as "auto", which is what the loaded model defaults to.
+    expect(settingsChanged({ ...loaded, config: {} }, { ...current, aggregationResolution: "auto" })).toBe(false);
+    expect(settingsChanged({ ...loaded, config: { aggregationResolution: "24h" } }, { ...current, aggregationResolution: "24h" })).toBe(false);
   });
 });
 

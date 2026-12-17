@@ -1557,8 +1557,14 @@
     "simulationPeriod": "Simulation Period",
     "duration": "Duration",
     "days": "days",
-    "resolution": "Resolution (minutes)",
-    "resolutionHint": "Time interval for calculation resolution",
+    "resolution": "Resolution",
+    "resolutionHint": "Auto picks the step from the period length. A coarser step solves faster; demand and weather stay hourly.",
+    "resolutionOptions": {
+      "auto": "Auto",
+      "h1": "1 h",
+      "h8": "8 h",
+      "h24": "24 h"
+    },
     "technologies": "Technologies",
     "prepare3d": {
       "pending": "Waiting to prepare 3D building data for this area...",
@@ -3075,6 +3081,14 @@
         "q2": "Q2",
         "q3": "Q3",
         "q4": "Q4"
+      },
+      "resolution": {
+        "label": "Resolution",
+        "auto": "Auto",
+        "h1": "1 h",
+        "h8": "8 h",
+        "h24": "24 h",
+        "hint": "Auto picks the step from the period length. A coarser step solves faster; demand and weather stay hourly."
       },
       "regionLabel": "Region",
       "regionNone": "choose a region",

@@ -17,6 +17,9 @@ export type ActiveMode =
 
 export type HeatResolutionMode = "expected" | "manual";
 
+/** The model's solve resolution: `auto` scales it to the assessment period. Saved as config.aggregationResolution. */
+export type AggregationResolution = "auto" | "1h" | "8h" | "24h";
+
 export type AssignStep = "select-buildings" | "select-transformer";
 
 /** BuEM's cooking carriers that EnerPlanET offers. */
@@ -76,6 +79,9 @@ export interface ModelStore {
   setToDate: (date: string) => void;
   resolution: number;
   setResolution: (res: number) => void;
+  /** The solve resolution (BuEM/PV input stays hourly); `auto` scales it to the period. Saved as config.aggregationResolution. */
+  aggregationResolution: AggregationResolution;
+  setAggregationResolution: (res: AggregationResolution) => void;
   /** What households cook with; gas cooking adds BuEM's kitchen profile as a gas demand. Saved as config.cookingCarrier. */
   cookingCarrier: CookingCarrier;
   setCookingCarrier: (carrier: CookingCarrier) => void;
@@ -230,6 +236,7 @@ const getInitialState = () => ({
   fromDate: "",
   toDate: "",
   resolution: 60,
+  aggregationResolution: "auto" as AggregationResolution,
   cookingCarrier: "electric" as CookingCarrier,
   runMode: "plan" as RunMode,
   electricityPrices: NO_OWN_PRICES,
@@ -319,6 +326,8 @@ export const useModelStore = create<ModelStore>((set) => ({
   setToDate: (date) => set({ toDate: date }),
   resolution: 60,
   setResolution: (res) => set({ resolution: res }),
+  aggregationResolution: "auto",
+  setAggregationResolution: (res) => set({ aggregationResolution: res }),
   cookingCarrier: "electric",
   setCookingCarrier: (carrier) => set({ cookingCarrier: carrier }),
   runMode: "plan",

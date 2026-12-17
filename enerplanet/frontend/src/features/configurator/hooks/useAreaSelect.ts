@@ -21,7 +21,7 @@ import { useMapClickHandlers } from '@/features/configurator/hooks/useMapClickHa
 import { generateUUID } from '@/utils/uuid';
 import { collectBuildingsFromLayers } from '@/features/configurator/hooks/useAreaSelect/helpers/layerConnections';
 import { carryOverBuildingEdits } from '@/features/configurator/hooks/useAreaSelect/helpers/buildingEdits';
-import { hasUnsavedChanges, pricesFromConfig, settingsChanged } from '@/features/configurator/hooks/useAreaSelect/helpers/modelSettings';
+import { hasUnsavedChanges, pricesFromConfig, settingsChanged, aggregationFromConfig } from '@/features/configurator/hooks/useAreaSelect/helpers/modelSettings';
 import { areaBuildingLimit } from '@/features/configurator/utils/areaLimit';
 import { disabledOsmIds, insideArea, keepDisabledBuildings } from '@/features/configurator/utils/siteExclusions';
 import { sendSiteExclusions } from '@/features/configurator/utils/siteStations';
@@ -63,6 +63,7 @@ export const useAreaSelect = ({
     const fromDate = useModelStore((s) => s.fromDate); const setFromDate = useModelStore((s) => s.setFromDate);
     const toDate = useModelStore((s) => s.toDate); const setToDate = useModelStore((s) => s.setToDate);
     const resolution = useModelStore((s) => s.resolution); const setResolution = useModelStore((s) => s.setResolution);
+    const aggregationResolution = useModelStore((s) => s.aggregationResolution); const setAggregationResolution = useModelStore((s) => s.setAggregationResolution);
     const isSaving = useModelStore((s) => s.isSaving); const setIsSaving = useModelStore((s) => s.setIsSaving);
     const isLoadingModel = useModelStore((s) => s.isLoadingModel); const setIsLoadingModel = useModelStore((s) => s.setIsLoadingModel);
     const isGeneratingGrid = useModelStore((s) => s.isGeneratingGrid); const setIsGeneratingGrid = useModelStore((s) => s.setIsGeneratingGrid);
@@ -151,7 +152,7 @@ export const useAreaSelect = ({
         return keepDisabledBuildings(previous, next, disabledOsmIds(shown), area && insideArea(area, projection));
     }, [pylovoLayersData.pylovoLayersRef]);
     const shownDisabled = useCallback(() => [...disabledOsmIds(collectBuildingsFromLayers(pylovoLayersData.pylovoLayersRef.current))], [pylovoLayersData.pylovoLayersRef]);
-    useEffect(() => { if (!editMode || !editModeInitializedRef.current) return; const o = originalModelRef.current; if (!o) return; if (settingsChanged(o, { title: modelName, fromDate, toDate, resolution, cookingCarrier, runMode, weather, electricityPrices })) setIsModified(true); }, [editMode, modelName, fromDate, toDate, resolution, cookingCarrier, runMode, weather, electricityPrices, setIsModified]);
+    useEffect(() => { if (!editMode || !editModeInitializedRef.current) return; const o = originalModelRef.current; if (!o) return; if (settingsChanged(o, { title: modelName, fromDate, toDate, resolution, aggregationResolution, cookingCarrier, runMode, weather, electricityPrices })) setIsModified(true); }, [editMode, modelName, fromDate, toDate, resolution, aggregationResolution, cookingCarrier, runMode, weather, electricityPrices, setIsModified]);
 
     const handlePolygonDrawn = useCallback(async (coords: [number, number][], polygons: [number, number][][]) => {
         setAllPolygons(polygons);
@@ -312,8 +313,8 @@ export const useAreaSelect = ({
     const handleUnsavedDiscard = useCallback(() => { setShowUnsavedDialog(false); setIsModified(false); const url = pendingNavigationUrl; setPendingNavigationUrl(null); if (url) { isInternalNavRef.current = true; navigate(url); } else if (onCancel) onCancel(); else { isInternalNavRef.current = true; navigate(DASHBOARD_ROUTE); } }, [navigate, onCancel, pendingNavigationUrl, setShowUnsavedDialog, setIsModified]);
 
     // ── Build return values ──
-    const state = { areaOverLimit, modelName, fromDate, toDate, resolution, isSaving, isLoadingModel, showAreaSelectTour, loadedCoordinates, loadedConfig, allPolygons, advancedParams, showAdvancedParams, isDrawing, clearTrigger, pointerOnMap, isGeneratingGrid, isModified, showUnsavedDialog };
-    const actions = { setModelName, setResolution, handleUpdateRange, setShowAreaSelectTour, handleTourComplete, handleTourSkip, handleSave, handleCancel, setAllPolygons, setAdvancedParams, setShowAdvancedParams, handleResetAdvancedParams, handlePolygonDrawn, handlePolygonModified, handleSiteRegenerate, handleRegenerateGrid, handleSwitchGridMode, handleClearAllPolygons, setIsDrawing, handleQuickSave, handleAnalyse };
+    const state = { areaOverLimit, modelName, fromDate, toDate, resolution, aggregationResolution, isSaving, isLoadingModel, showAreaSelectTour, loadedCoordinates, loadedConfig, allPolygons, advancedParams, showAdvancedParams, isDrawing, clearTrigger, pointerOnMap, isGeneratingGrid, isModified, showUnsavedDialog };
+    const actions = { setModelName, setResolution, setAggregationResolution, handleUpdateRange, setShowAreaSelectTour, handleTourComplete, handleTourSkip, handleSave, handleCancel, setAllPolygons, setAdvancedParams, setShowAdvancedParams, handleResetAdvancedParams, handlePolygonDrawn, handlePolygonModified, handleSiteRegenerate, handleRegenerateGrid, handleSwitchGridMode, handleClearAllPolygons, setIsDrawing, handleQuickSave, handleAnalyse };
 
     return { state, actions, pylovoLayers: pylovoLayersData, techOperations: techOperationsData, mapInteractions: mapInteractionsData, notification: { showSuccess, showError }, setPointerOnMap, map, mapRef, handleQuickSave, unsavedDialog: { showUnsavedDialog, setShowUnsavedDialog, handleUnsavedDiscard }, setIsModified };
 };
@@ -327,6 +328,7 @@ async function loadExistingModelData(modelId: number, setters: any, originalRef:
             const m = r.data;
             if (m.title) setters.setModelName(m.title);
             if (m.resolution !== undefined) setters.setResolution(m.resolution);
+            useModelStore.getState().setAggregationResolution(aggregationFromConfig(m.config));
             if (m.from_date) setters.setFromDate(new Date(m.from_date).toISOString().split('T')[0]);
             if (m.to_date) setters.setToDate(new Date(m.to_date).toISOString().split('T')[0]);
             if (m.coordinates?.type === 'MultiPolygon' && Array.isArray(m.coordinates.coordinates)) {
@@ -383,13 +385,14 @@ async function saveAreaData(params: any): Promise<number | undefined> {
         if (config) config.cookingCarrier = useModelStore.getState().cookingCarrier;
         if (config) config.mode = useModelStore.getState().runMode;
         if (config) config.electricity_prices = useModelStore.getState().electricityPrices;
+        if (config) config.aggregationResolution = useModelStore.getState().aggregationResolution;
         if (config) applyWeatherToConfig(config, useModelStore.getState().weather, Number(fromDate.slice(0, 4)));
         const site = siteScope(pylovoData);
         if (config && site) config.site = { mode: 'site', ...site };
         const modelData = { title: areaData.modelName, from_date: areaData.fromDate, to_date: areaData.toDate, resolution: 60 /* static: only 60-minute steps are supported */, workspace_id: workspaceId, coordinates: coords, config };
         if (editMode && modelId) {
             let hasChanges = !originalModel;
-            if (originalModel) { const { cookingCarrier, runMode, weather, electricityPrices } = useModelStore.getState(); hasChanges = settingsChanged(originalModel, { title: areaData.modelName, fromDate: areaData.fromDate, toDate: areaData.toDate, resolution: areaData.resolution, cookingCarrier, runMode, weather, electricityPrices }); }
+            if (originalModel) { const { cookingCarrier, runMode, weather, electricityPrices } = useModelStore.getState(); hasChanges = settingsChanged(originalModel, { title: areaData.modelName, fromDate: areaData.fromDate, toDate: areaData.toDate, resolution: areaData.resolution, aggregationResolution: useModelStore.getState().aggregationResolution, cookingCarrier, runMode, weather, electricityPrices }); }
             await updateModelMutation.mutateAsync({ id: modelId, data: hasChanges ? { ...modelData, status: 'modified' } : modelData });
             return modelId;
         } else {
