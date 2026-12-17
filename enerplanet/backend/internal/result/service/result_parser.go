@@ -24,6 +24,9 @@ const (
 	fileResultsCarrierCon    = "results_carrier_con.csv"
 	dateFormatSpace          = "2006-01-02 15:04:05"
 	dateFormatT              = "2006-01-02T15:04:05"
+	// A model resampled to a daily (24H) step has its snapshot calendar emitted as
+	// bare dates (no time component), so the timestep must parse without one.
+	dateOnlyFormat = "2006-01-02"
 	logParsingFmt            = "Parsing %s..."
 )
 
@@ -284,6 +287,10 @@ func parseTimestamp(s string) (time.Time, bool) {
 		return ts.UTC(), true
 	}
 	if ts, err := time.Parse(dateFormatSpace, s); err == nil {
+		return ts.UTC(), true
+	}
+	// A daily (24H) resample emits a bare date, with no time component.
+	if ts, err := time.Parse(dateOnlyFormat, s); err == nil {
 		return ts.UTC(), true
 	}
 	return time.Time{}, false
@@ -1143,18 +1150,16 @@ func parseBusHeader(header []string) []busInfo {
 	return buses
 }
 
+// parseTimestampFromRow parses a CSV row's leading timestamp. It delegates to
+// parseTimestamp so every accepted layout (RFC3339, space/T-separated datetimes
+// AND the bare date a daily resample emits) is accepted on this path too —
+// otherwise a coarse-resolution model parses no rows here while its
+// line-loading table (a different path) still fills.
 func parseTimestampFromRow(row []string) (time.Time, bool) {
 	if len(row) == 0 {
 		return time.Time{}, false
 	}
-	ts, err := time.Parse(dateFormatSpace, row[0])
-	if err != nil {
-		ts, err = time.Parse(dateFormatT, row[0])
-		if err != nil {
-			return time.Time{}, false
-		}
-	}
-	return ts, true
+	return parseTimestamp(strings.TrimSpace(row[0]))
 }
 
 func openPyPSAPowerFile(csvWebDir, csvDir string) (*os.File, float64, error) {
