@@ -67,6 +67,8 @@ grep -rn "tasks/closed/" enerplanet/ --include=*.go --include=*.ts --include=*.t
 | `closed/meme-pypsa-result-parity.md` | the API-contract vs MEME-PyPSA **parity analysis** (the field-coverage tables) | it is the evidence base for the open plan's **Phase 2** — read it before deciding the parsing |
 | `closed/pr377-review-fixes.md` | the PR #377 review resolution: the B1–B6/N1–N6 triage with file·line refs, the per-fix commit log, and the fixes found during live validation | the `pending`-request handshake (`pending` row + 409 guard) was added **after** the review; the review's N4 wording was later re-scoped in the validation doc |
 | `closed/pr377-validation.md` | the live-validation record for those fixes: V1–V9 with per-step evidence, the corrections to my own expectations, and the findings the runs produced | V8's original target (`published`) is unreachable — the status is vestigial; legacy pre-059 runs still lack the file-derived Grid sections |
+| `closed/model-resolution-daily.md` | the solve-resolution feature: the `auto`/`1h`/`8h`/`24h` picker in both builders, `auto`'s span rule (a quarter → 1 h, a year → 8 h then daily), and the MEME `time_aggregation` post-translate pass — plus the two defects it surfaced (a daily export's bare-date timestep silently emptied every time-series table of such a model; a hook below `BuilderFrame`'s early returns crashed the builder on a saved model) | the **PyPSA leg at a coarse step is unverified** — see below |
+| `closed/model-resolution-daily-validation.md` | the live evidence behind it: models 82/84/83 confirming all three bands three ways (log line, bundle timesteps, ingested step count), and 81 vs 82 (byte-identical configs) measuring 8.0× steps → 3.7× solve time | those numbers are **wallclocks**, including remote queueing and polling — not a solve-time benchmark |
 
 ## Start here — the MEME migration story, in order
 
@@ -83,6 +85,12 @@ Nothing should silently disappear when a doc moves to `closed/`. Currently:
 - `closed/meme-integration-plan.md` **Step 10 — "retire the webservice path, at parity"** → __not started__, gated on parity.
 - `closed/meme-integration-plan.md` **Step 7 — run-id diff schema** → deferred, and it has no doc of its own (tracked here).
 - **Heat** and **PV** → their `open/` registers.
+- **Model resolution + the PyPSA power-flow leg at a coarse step** → the leg reads the Calliope CSVs (now at the
+  aggregated step) but its own job keeps `model.time.resolution` "1H", so a daily model plus power flow may
+  mismatch. Confirm before shipping the power flow on aggregated models. Evidence: `closed/model-resolution-daily.md`.
+- **`time_aggregation.resample` as the intended MEME knob** → the MEME-dev confirmation is still outstanding on
+  issue #446. Also a nit: the configurator label `simulation.resolution` reads "Resolution (minutes)" next to an
+  "Auto" option.
 - **`modified` model status** → the entry here previously claimed "2 rows in the DB carry it"; the current DB
   has **none** (`draft` ×2, `completed` ×7, `failed` ×3 only), so either those rows were re-run or the claim was
   stale. The lifecycle enum still doesn't define it → reconcile when the status × stage work happens (PyPSA plan Phase 5), **together with `published`** (below).

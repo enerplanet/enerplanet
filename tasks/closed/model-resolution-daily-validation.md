@@ -1,5 +1,9 @@
 # Model resolution — live validation checklist
 
+**Status:** IMPLEMENTED — executed 2026-12-17. All three auto bands confirmed on live runs (82 Q1 → 60,
+84 Jan–Jul → 480, 83 year → 1440), and 81 vs 82 (byte-identical configs) measured the step-count/time ratio.
+**Code this governs:** see `closed/model-resolution-daily.md`.
+
 Branch `feat/model-resolution-daily` · issue #446. Backend + frontend are LIVE on the local
 stack; this doc is the click-through to confirm it works end to end.
 

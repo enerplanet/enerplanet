@@ -1,8 +1,23 @@
 # Model resolution: daily (solve-time aggregation)
 
-Status: implemented — green on build/tests, NOT committed (awaiting Stefan's review).
-Branch: `feat/model-resolution-daily`
+**Status:** IMPLEMENTED — shipped on `feat/model-resolution-daily`, PR #447 into `dev` (2026-12-17).
+**Result:** the picker (`auto`/`1h`/`8h`/`24h`) ships in both builders. `auto` resolves by span — a single
+quarter or less stays hourly, up to a year goes 8 h, a year or more daily — and MEME aggregates the Calliope
+solve; the base `resolution` stays 60 and the input series stay hourly. All three bands were validated on live
+runs (models 82/84/83). Two defects surfaced while validating and are fixed in the same branch: a daily export
+dates its snapshots without a time, which silently emptied every time-series table of such a model, and a hook
+below `BuilderFrame`'s early returns crashed the builder when a saved model was opened.
+**Code this governs:** `internal/payload/payload.go` (the `AggregationResolution` field, `aggregationResolution`,
+`autoResolution`), `internal/meme/aggregation.go` (`WithTimeAggregation`), `internal/jobs/dispatch_meme.go`
+(the Calliope-only application), `internal/result/service/result_parser.go`
+(`parseTimestamp` + `parseTimestampFromRow`); Model Builder `frontend/src/features/model-builder/core/ports.ts`,
+`…/modules/model-start/index.tsx`, `…/save/saveModel.ts`, `…/shell/BuilderShell.tsx`; configurator
+`…/configurator/store/modelStore.ts`, `…/types/area-select.ts`, `…/hooks/useAreaSelect.ts`,
+`…/hooks/useAreaSelect/helpers/modelSettings.ts`, `…/region-selector/components/SidebarPanel.tsx`;
+`frontend/src/locales/{en,de,es,nl}.json`.
+
 Issue: https://github.com/enerplanet/enerplanet/issues/446
+Branch: `feat/model-resolution-daily` (merged as PR #447)
 Trigger: request to change EnerPlanET model generation from hourly (60 min) to
 daily. MEME dev's guidance: a resolution coarser than 60 min "should work via a
 simple change".
