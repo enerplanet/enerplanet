@@ -9,7 +9,7 @@ import (
 
 func day(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC) }
 
-// The auto ladder: ~3 weeks hourly, a quarter 8h, a year daily.
+// auto by span: a quarter hourly, half a year 8h, a year daily.
 func TestAutoResolution(t *testing.T) {
 	cases := []struct {
 		name string
@@ -18,10 +18,14 @@ func TestAutoResolution(t *testing.T) {
 		want int
 	}{
 		{"two days stays hourly", day(2023, 1, 1), day(2023, 1, 2), 60},
-		{"20 days stays hourly", day(2023, 1, 1), day(2023, 1, 21), 60},
-		{"21 days goes 8h", day(2023, 1, 1), day(2023, 1, 22), 480},
-		{"a quarter goes 8h", day(2023, 1, 1), day(2023, 3, 31), 480},
+		{"a quarter stays hourly", day(2023, 1, 1), day(2023, 3, 31), 60},
+		{"the longest quarter stays hourly", day(2023, 7, 1), day(2023, 9, 30), 60},
+		{"exactly 92 days stays hourly", day(2023, 7, 1), day(2023, 10, 1), 60},
+		{"93 days goes 8h", day(2023, 7, 1), day(2023, 10, 2), 480},
+		{"half a year goes 8h", day(2023, 1, 1), day(2023, 6, 30), 480},
+		{"the day before a year stays 8h", day(2023, 1, 1), day(2023, 12, 30), 480},
 		{"a year goes daily", day(2023, 1, 1), day(2023, 12, 31), 1440},
+		{"more than a year goes daily", day(2023, 1, 1), day(2024, 12, 31), 1440},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

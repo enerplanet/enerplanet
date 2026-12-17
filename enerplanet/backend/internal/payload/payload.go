@@ -130,11 +130,8 @@ func getResolution(model *models.Model) int {
 	return 60
 }
 
-// The solve-resolution ladder in minutes; 60 means no aggregation.
-var aggregationLadder = []int{60, 480, 1440}
-
-// autoStepCap bounds the step count auto will accept.
-const autoStepCap = 500
+// dayMinutes is a day in minutes, the unit auto's span thresholds are read in.
+const dayMinutes = 24 * 60
 
 // spanMinutes is a model's duration in minutes, first day 00:00 to last day 00:00.
 func spanMinutes(from, to time.Time) int {
@@ -145,22 +142,21 @@ func spanMinutes(from, to time.Time) int {
 	return d
 }
 
-// stepsAt is the number of steps a span becomes at step minutes.
-func stepsAt(span, step int) int {
-	if step <= 0 {
-		return 1 << 30
-	}
-	return span/step + 1
-}
-
-// autoResolution picks the finest rung within autoStepCap, else the coarsest.
+// autoResolution picks the step from the model's span: a quarter or less solves
+// hourly, anything short of a year goes 8h, and a year or more daily.
+//
+// It is a span rule, not a step-count cap: the ladder's 1h -> 8h gap spans 8x in
+// duration while a quarter -> year is only ~4x, so no single cap both keeps a
+// quarter hourly and sends a year to daily.
 func autoResolution(span int) int {
-	for _, step := range aggregationLadder {
-		if stepsAt(span, step) <= autoStepCap {
-			return step
-		}
+	switch {
+	case span <= 92*dayMinutes: // the longest quarter, Jul-Sep, is 92 days
+		return 60
+	case span < 364*dayMinutes: // a year, 1 Jan - 31 Dec, is a 364-day span
+		return 480
+	default:
+		return 1440
 	}
-	return aggregationLadder[len(aggregationLadder)-1]
 }
 
 // aggregationResolution resolves config.aggregationResolution to minutes: an
